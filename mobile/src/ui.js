@@ -9,14 +9,17 @@ import { useSession } from './session';
 
 export const RUBBER = '#17191c', CHALK = '#f4f5f2', YELLOW = '#ffc21a';
 const STEEL = '#b9bec2';
-const light = { bg: '#eceeed', panel: '#fff', ink: '#17191c', soft: '#5a6166', line: '#d3d8d7' };
-const dark = { bg: '#0f1113', panel: '#1b1e21', ink: '#f0f2f1', soft: '#a2aaaf', line: '#33383c' };
+const light = { bg: '#eceeed', panel: '#fff', ink: '#17191c', soft: '#5a6166', line: '#d3d8d7', danger: '#b3202c' };
+const dark = { bg: '#0f1113', panel: '#1b1e21', ink: '#f0f2f1', soft: '#a2aaaf', line: '#33383c', danger: '#ff8d86' };
 export const useColors = () => (useColorScheme() === 'dark' ? dark : light);
 
 export const WIDE = { fontFamily: 'ArchivoWide', letterSpacing: -0.5 };
 
 export const date = (day, options) =>
   new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', ...options });
+export const long = day => date(day, { month: 'short', day: 'numeric', year: 'numeric' });
+export const terms = r => `${long(r.start)} to ${long(r.end)}. ${r.goal} gym days a week, $${r.penalty} for each one missed.`;
+export const people = n => `${n} ${n === 1 ? 'person' : 'people'}`;
 export const addDays = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
 
 // ---- Small parts ----
@@ -34,6 +37,27 @@ export function Button({ title, color = YELLOW, on = RUBBER, quiet, busy, onPres
       {busy ? <ActivityIndicator color={quiet ? CHALK : on} />
         : <Text style={{ color: quiet ? CHALK : on, fontSize: 17, fontWeight: '700' }}>{title}</Text>}
     </Pressable>
+  );
+}
+
+// The plain button on a light page; red when it takes something away.
+export function LineButton({ title, danger, onPress, busy }) {
+  const c = useColors(), ink = danger ? c.danger : c.ink;
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ busy: !!busy, disabled: !!busy }} disabled={busy} onPress={onPress}
+      style={({ pressed }) => [styles.button, { borderWidth: 2, borderColor: danger ? ink : c.soft, marginTop: 14, opacity: pressed || busy ? 0.6 : 1 }]}>
+      <Text style={{ color: ink, fontSize: 17, fontWeight: '700' }}>{title}</Text>
+    </Pressable>
+  );
+}
+
+// The name and lede at the top of a page.
+export function Intro({ title, text }) {
+  return (
+    <View>
+      <Text accessibilityRole="header" numberOfLines={3} style={[WIDE, { color: CHALK, fontSize: 38 }]}>{title}</Text>
+      <Text style={{ color: '#ced3d5', fontSize: 17, marginTop: 6 }}>{text}</Text>
+    </View>
   );
 }
 
@@ -136,7 +160,7 @@ export function Barbell({ color, count, goal }) {
 }
 
 // ---- A page: speckled gym floor on top, content below, photos in a two-column grid. ----
-export function Page({ tab, top, children, photos, named }) {
+export function Page({ tab, top, children, photos, heading = 'Photos' }) {
   const { login, s, refresh } = useSession();
   const c = useColors(), insets = useSafeAreaInsets(), { width } = useWindowDimensions();
   const [pulling, setPulling] = useState(false);
@@ -159,8 +183,8 @@ export function Page({ tab, top, children, photos, named }) {
             </Rubber>
             <View style={{ padding: 20, paddingTop: 28 }}>
               {children}
-              <Words wide size={20} accessibilityRole="header" style={{ marginTop: 32 }}>{named ? 'Latest photos' : 'Photos'}</Words>
-              {photos.length ? null : <Words soft style={{ marginTop: 10 }}>No photos yet.</Words>}
+              {photos && <Words wide size={20} accessibilityRole="header" style={{ marginTop: 32 }}>{heading}</Words>}
+              {photos && !photos.length && <Words soft style={{ marginTop: 10 }}>No photos yet.</Words>}
             </View>
           </View>}
         renderItem={({ item: { id, at, m } }) => {

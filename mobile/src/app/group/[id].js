@@ -1,25 +1,27 @@
-import { router } from 'expo-router';
-import { Alert, Pressable, Share, Text, View } from 'react-native';
+import { router, Stack } from 'expo-router';
+import { Pressable, Text, View } from 'react-native';
 
+import { shareInvite, useGroup } from '../../group';
 import { useSession } from '../../session';
-import { Button, CHALK, date, LinkText, Page, Plate, useColors, Waiting, WIDE, Words } from '../../ui';
+import { Button, CHALK, LinkText, Page, Plate, terms, useColors, WIDE, Words } from '../../ui';
 
 export default function Group() {
-  const { s, server, leave } = useSession();
+  const { server } = useSession(), { s, g, missing } = useGroup();
   const c = useColors();
-  if (!s) return <Waiting />;
-  const { pot, members, rules } = s;
+  if (!g) return missing;
+  const { pot, members, rules } = g;
   const payers = [...members].sort((a, b) => b.owed - a.owed);
   const photos = members.flatMap(m => m.visits.map(v => ({ ...v, m }))).sort((a, b) => b.at - a.at).slice(0, 60);
-  const long = d => date(d, { month: 'short', day: 'numeric', year: 'numeric' });
 
   return (
-    <Page tab named photos={photos} top={
+    <Page heading="Latest photos" photos={photos} top={
       <View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={[WIDE, { color: CHALK, fontSize: 17 }]}>Gym Pot</Text>
-          <LinkText title="Invite" color={CHALK} onPress={() => Share.share({ message: `${server}/?code=${s.invite}` })} />
-        </View>
+        <Stack.Screen options={{ headerRight: () => (
+          <View style={{ flexDirection: 'row', gap: 20, paddingHorizontal: 6 }}>
+            <LinkText title="Invite" color={CHALK} onPress={() => shareInvite(server, g)} />
+            <LinkText title="Details" color={CHALK} onPress={() => router.push(`/details/${g.id}`)} />
+          </View>) }} />
+        <Text style={{ color: CHALK, fontSize: 18, fontWeight: '600' }}>{g.name}</Text>
         <Text accessibilityRole="header" adjustsFontSizeToFit numberOfLines={1} style={[WIDE, { color: CHALK, fontSize: 92, letterSpacing: -3 }]}>${pot}</Text>
         <Text style={{ color: '#ced3d5', fontSize: 17 }}>{pot ? 'in the pot so far' : 'in the pot. Nobody has missed a session yet.'}</Text>
         {pot > 0 && <View style={{ flexDirection: 'row', gap: 3, height: 26, marginTop: 20 }}>
@@ -35,10 +37,15 @@ export default function Group() {
         </View>
       </View>
     }>
+      {members.length === 1 && <View style={{ backgroundColor: c.panel, borderRadius: 14, padding: 16, marginBottom: 28 }}>
+        <Words bold>It is just you so far.</Words>
+        <Words style={{ marginTop: 6, marginBottom: 16 }}>Send your friends the invite link to get them in.</Words>
+        <Button title="Invite friends" onPress={() => shareInvite(server, g)} />
+      </View>}
       <Words wide size={20} accessibilityRole="header" style={{ marginBottom: 12 }}>Most gym days</Words>
       {members.map(m => (
         <Pressable key={m.id} accessibilityRole="button" android_ripple={{ color: c.line }}
-          onPress={() => (m.id === s.me ? router.navigate('/') : router.push(`/member/${m.id}`))}
+          onPress={() => router.push(`/member/${m.id}?group=${g.id}`)}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, borderTopWidth: 1, borderColor: c.line, opacity: pressed ? 0.6 : 1 })}>
           <Words wide size={17} style={{ width: 24 }}>{m.rank}</Words>
           <Plate color={m.color[0]} size={44} />
@@ -54,12 +61,7 @@ export default function Group() {
 
       <View style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 28 }}>
         <Words wide size={20} accessibilityRole="header" style={{ marginBottom: 10 }}>The bet</Words>
-        <Words>{long(rules.start)} to {long(rules.end)}. {rules.goal} gym days a week, ${rules.penalty} for each one missed.</Words>
-        {s.me === s.organizer
-          ? <Button title="Change dates or price" color={c.ink} on={c.bg} onPress={() => router.push('/bet')} style={{ marginTop: 16 }} />
-          : <Words soft size={15} style={{ marginTop: 8 }}>{members.find(m => m.id === s.organizer).name} can change the dates and the price.</Words>}
-        <LinkText title="Log out" style={{ alignSelf: 'flex-start', marginTop: 8 }} onPress={() =>
-          Alert.alert('Log out?', 'Your gym days stay on the server.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Log out', style: 'destructive', onPress: leave }])} />
+        <Words>{terms(rules)}</Words>
       </View>
     </Page>
   );

@@ -9,6 +9,11 @@ import { CHALK, LinkText, RUBBER } from '../ui';
 
 SplashScreen.preventAutoHideAsync();
 
+const modal = {
+  presentation: 'modal', headerShown: true,
+  headerLeft: () => <LinkText title="Cancel" color={CHALK} onPress={() => router.back()} style={{ paddingRight: 16 }} />,
+};
+
 export default function Layout() {
   return <SessionProvider><Screens /></SessionProvider>;
 }
@@ -27,12 +32,12 @@ function Screens() {
       }}>
         <Stack.Protected guard={!!login}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="group/[id]" options={{ headerShown: true, title: '', headerBackTitle: 'Groups' }} />
+          <Stack.Screen name="details/[id]" options={{ headerShown: true, title: 'Details', headerBackTitle: 'Group' }} />
           <Stack.Screen name="member/[id]" options={{ headerShown: true, title: '', headerBackTitle: 'Group' }} />
           <Stack.Screen name="camera" options={{ presentation: 'fullScreenModal' }} />
-          <Stack.Screen name="bet" options={{
-            presentation: 'modal', headerShown: true, title: 'The bet',
-            headerLeft: () => <LinkText title="Cancel" color={CHALK} onPress={() => router.back()} style={{ paddingRight: 16 }} />,
-          }} />
+          <Stack.Screen name="new" options={{ ...modal, title: 'New group' }} />
+          <Stack.Screen name="join" options={{ ...modal, title: 'Join a group' }} />
         </Stack.Protected>
         <Stack.Protected guard={!login}>
           <Stack.Screen name="login" options={{ animation: 'fade' }} />

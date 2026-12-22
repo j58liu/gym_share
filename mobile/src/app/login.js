@@ -34,14 +34,14 @@ export default function Login() {
           <Barbell color={YELLOW} count={3} goal={3} />
         </Rubber>
         <View style={{ padding: 20, paddingTop: 28 }}>
-          <Words wide size={22} accessibilityRole="header" style={{ marginBottom: 18 }}>{joining ? 'Join the bet' : 'Log in'}</Words>
+          <Words wide size={22} accessibilityRole="header" style={{ marginBottom: 18 }}>{joining ? 'Join your friends' : 'Log in'}</Words>
           <Problem text={error} />
           {needsLink && <Field label="Invite link" value={link} onChangeText={setLink} placeholder="https://…" keyboardType="url" autoCapitalize="none" autoCorrect={false} />}
           <Field label="Name" value={name} onChangeText={setName} maxLength={20} autoCorrect={false} textContentType="username" autoComplete="username" />
           <Field label={joining ? 'Password (at least 8 characters)' : 'Password'} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none"
             textContentType={joining ? 'newPassword' : 'password'} autoComplete={joining ? 'new-password' : 'current-password'} onSubmitEditing={submit} />
           <Button title={joining ? 'Join' : 'Log in'} busy={busy} onPress={submit} />
-          <LinkText title={joining ? 'I already joined' : 'I have an invite link'} style={{ alignSelf: 'center', marginTop: 8 }}
+          <LinkText title={joining ? 'I already have an account' : 'I am new and have an invite link'} style={{ alignSelf: 'center', marginTop: 8 }}
             onPress={() => { setJoining(!joining); setError(''); }} />
         </View>
       </ScrollView>

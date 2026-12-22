@@ -1,12 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
 
 import Dashboard from '../../dashboard';
-import { useSession } from '../../session';
-import { Waiting } from '../../ui';
+import { useGroup } from '../../group';
 
 export default function Member() {
-  const { id } = useLocalSearchParams();
-  const { s } = useSession();
-  const m = s?.members.find(x => x.id === Number(id));
-  return m ? <Dashboard m={m} /> : <Waiting />;
+  const { id } = useLocalSearchParams(), { g, missing } = useGroup('group');
+  const m = g?.members.find(m => m.id === Number(id));
+  return m ? <Dashboard g={g} m={m} /> : missing;
 }
