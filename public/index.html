@@ -81,6 +81,14 @@
   /* Pot split and ranking */
   .split { display: flex; gap: 3px; height: 26px; }
   .split i { background: var(--plate); border-radius: 4px; min-width: 6px; }
+  .shares { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 10px 32px; }
+  .shares li { display: flex; align-items: center; gap: 10px; }
+  .shares span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .bet { border-top: 1px solid var(--line); padding-top: 28px; margin-top: 20px; }
+  .bet p { margin: 0; }
+  .bet .soft { margin: 8px 0 0; }
+  .bet form { margin: 8px 0 0; }
+  summary { padding: 14px 0; font-weight: 700; cursor: pointer; text-decoration: underline; }
   .rank { list-style: none; margin: 0; padding: 0; }
   .rank a { display: grid; grid-template-columns: 22px 44px 1fr auto; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); text-decoration: none; }
   .rank a:hover b { text-decoration: underline; }
@@ -101,7 +109,7 @@
 
   form { max-width: 420px; margin: 0 auto; }
   form label { display: block; margin-bottom: 16px; font-weight: 600; font-size: 15px; }
-  form input { display: block; width: 100%; margin-top: 6px; padding: 14px; font: 16px Archivo, system-ui, sans-serif; border: 1px solid var(--soft); border-radius: 8px; background: var(--panel); color: var(--ink); }
+  form input { display: block; appearance: none; min-width: 0; min-height: 50px; width: 100%; margin-top: 6px; padding: 14px; font: 16px Archivo, system-ui, sans-serif; border: 1px solid var(--soft); border-radius: 8px; background: var(--panel); color: var(--ink); }
   .link { background: none; border: 0; color: var(--ink); text-decoration: underline; padding: 14px 0; width: 100%; }
   #msg { background: #b3202c; color: #fff; margin: 0; padding: 12px 20px; text-align: center; font-weight: 600; }
   #msg:empty { display: none; }
@@ -194,15 +202,19 @@ const byId = id => s.members.find(m => m.id === id);
 function status(m) {
   const { rules, today } = s, mine = m.id === s.me;
   if (today < rules.start) return { title: 'Starts ' + date(rules.start, { month: 'short', day: 'numeric' }), text: `${rules.goal} gym days a week, or $${rules.penalty} for each one missed.` };
-  if (today > rules.end) return { title: 'Term over', text: m.owed ? `${mine ? 'You owe' : 'Owes'} the pot $${m.owed}.` : 'Nothing owed.' };
+  if (today > rules.end) return { title: 'Term over', text: `${mine ? 'You put' : 'Put'} $${m.owed} in the pot.` };
   const w = m.weeks.findIndex(x => x.when === 'now'), { count, free } = m.weeks[w];
+  const next = m.weeks[w + 1];
   const need = rules.goal - count;
-  const sunday = addDays(rules.start, w * 7 + 6);
+  const sunday = addDays(m.weeks[w].monday, 6);
   const left = (Date.parse(sunday) - Date.parse(today)) / DAY + (m.visits[0]?.day === today ? 0 : 1);
-  if (free) return { title: 'Free week', text: w + 1 < m.weeks.length ? 'Joined mid-week, so the bet starts on Monday.' : 'Joined mid-week, so this one does not count.' };
+  if (free) {
+    const why = free === 'joined' ? 'Joined mid-week' : w === 0 ? 'The term starts mid-week' : 'The term ends mid-week';
+    return { title: 'Free week', text: why + (next && !next.free ? ', so the bet starts on Monday.' : ', so there is nothing to pay.') };
+  }
   if (need <= 0) return { title: 'Week done', text: `${count} gym days. Nothing to pay this week.` };
   if (need > left) return { title: `Short by ${need - left}`, text: `This week will cost at least $${(need - left) * rules.penalty}.` };
-  if (need === left) return { title: `${need} to go`, text: need === 1 ? `Today is the last chance, or pay $${rules.penalty}.`.replace('Today', sunday === today ? 'Today' : 'Sunday') : 'No rest days left this week.' };
+  if (need === left) return { title: `${need} to go`, text: need === 1 ? `${sunday === today ? 'Today' : 'Sunday'} is the last chance, or pay $${rules.penalty}.` : 'No rest days left this week.' };
   return { title: `${need} to go`, text: `${need} more by Sunday, or pay $${need * rules.penalty}.` };
 }
 
@@ -241,6 +253,7 @@ function camera(m) {
 // Same dashboard for everyone; only your own has the camera button.
 function dashboard(m) {
   const { rules, today } = s, mine = m.id === s.me;
+  const running = today >= rules.start && today <= rules.end;
   const now = m.weeks.find(w => w.when === 'now'), { title, text } = status(m);
   $('head').replaceChildren(bar(!mine), h('div', { className: 'top two' },
     h('div', {},
@@ -248,18 +261,19 @@ function dashboard(m) {
       h('h1', {}, title), h('p', { className: 'lede' }, text)),
     h('div', {},
       barbell(colour(m)[0], now ? now.count : 0, rules.goal, mine && justLoaded),
-      mine && now ? camera(m) : null)));
+      mine && running ? camera(m) : null)));
   if (mine) justLoaded = false;
 
   const number = (label, value) => h('div', {}, h('dt', {}, label), h('dd', { className: 'wide' }, value));
   const visited = new Set(m.visits.map(v => v.day));
-  const names = [...Array(7)].map((_, i) => addDays(rules.start, i));
+  const names = [...Array(7)].map((_, i) => addDays(m.weeks[0].monday, i));
   const term = h('table', { className: 'term' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'Week'), names.map(d => attr(h('th', { scope: 'col' }, date(d, { weekday: 'narrow' })), { 'aria-label': date(d, { weekday: 'long' }) })), h('th', {}, 'Owes'))),
-    h('tbody', {}, m.weeks.map((w, i) => h('tr', { className: w.when === 'now' ? 'now' : '' },
-      h('th', { scope: 'row' }, date(addDays(rules.start, i * 7), { month: 'short', day: 'numeric' })),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Week'), names.map(d => attr(h('th', { scope: 'col' }, date(d, { weekday: 'narrow' })), { 'aria-label': date(d, { weekday: 'long' }) })), h('th', {}, 'Pot'))),
+    h('tbody', {}, m.weeks.map(w => h('tr', { className: w.when === 'now' ? 'now' : '' },
+      h('th', { scope: 'row' }, date(w.monday, { month: 'short', day: 'numeric' })),
       names.map((_, d) => {
-        const day = addDays(rules.start, i * 7 + d), went = visited.has(day);
+        const day = addDays(w.monday, d), went = visited.has(day);
+        if (day < rules.start || day > rules.end) return h('td'); // outside the term
         return h('td', { className: day === today ? 'today' : '' }, h('i', { className: went ? 'went' : '' }),
           went ? h('span', { className: 'hidden' }, 'Went') : null);
       }),
@@ -269,32 +283,62 @@ function dashboard(m) {
     paint(h('div', { className: 'cols' },
       h('section', {},
         h('dl', { className: 'numbers' }, number('Gym days', String(m.visits.length)),
-          number('Rank', `${rankOf(m)}/${s.members.length}`), number('Owes', '$' + m.owed)),
+          number('Rank', `${rankOf(m)}/${s.members.length}`), number('In the pot', '$' + m.owed)),
         h('h2', {}, 'The term'), term),
       h('section', {}, h('h2', {}, 'Photos'), photos(m.visits.map(v => ({ ...v, m })), false))), m));
   paint($('head'), m);
 }
 
 function group() {
-  const { pot, members } = s, paying = members.filter(m => m.owed).sort((a, b) => b.owed - a.owed);
+  const { pot, members } = s, payers = [...members].sort((a, b) => b.owed - a.owed);
   $('head').replaceChildren(bar(), h('div', { className: 'top' },
     h('div', {}, h('h1', { style: 'font-size:clamp(76px,22vw,132px)' }, '$' + pot),
       h('p', { className: 'lede' }, pot ? 'in the pot so far' : 'in the pot. Nobody has missed a session yet.')),
-    paying.length ? attr(h('div', { className: 'split' }, paying.map(m => {
-      const el = paint(h('i', { title: `${m.name}: $${m.owed}` }), m);
+    pot ? h('div', { className: 'split' }, payers.filter(m => m.owed).map(m => {
+      const el = paint(h('i'), m);
       el.style.flex = m.owed;
       return el;
-    })), { role: 'img', 'aria-label': paying.map(m => `${m.name} $${m.owed}`).join(', ') }) : null));
+    })) : null,
+    attr(h('ul', { className: 'shares' }, payers.map(m => h('li', {}, plate(m, 22), h('span', {}, m.name), h('b', {}, '$' + m.owed)))),
+      { 'aria-label': 'What each person has put in the pot' })));
 
   const list = h('ol', { className: 'rank' }, members.map(m => h('li', {}, h('a', { href: m.id === s.me ? '#' : '#u' + m.id },
     h('span', { className: 'wide' }, String(rankOf(m))), plate(m, 44),
     h('span', {}, h('b', {}, m.name + (m.id === s.me ? ' (you)' : '')), h('small', {}, status(m).title)),
     h('span', { className: 'total' }, h('span', { className: 'wide' }, String(m.visits.length)),
-      h('small', {}, `owes $${m.owed}`))))));
+      h('small', {}, m.visits.length === 1 ? 'day' : 'days'))))));
   const all = members.flatMap(m => m.visits.map(v => ({ ...v, m }))).sort((a, b) => b.at - a.at).slice(0, 60);
   $('app').replaceChildren(h('div', { className: 'cols' },
-    h('section', {}, h('h2', {}, 'Most gym days'), list),
+    h('section', {}, h('h2', {}, 'Most gym days'), list, theBet()),
     h('section', {}, h('h2', {}, 'Latest photos'), photos(all, true))));
+}
+
+// Everyone sees the rules; the organizer can open the form under them.
+function theBet() {
+  const { rules } = s, boss = byId(s.organizer);
+  const long = d => date(d, { month: 'short', day: 'numeric', year: 'numeric' });
+  const box = h('div', { className: 'bet' }, h('h2', {}, 'The bet'),
+    h('p', {}, `${long(rules.start)} to ${long(rules.end)}. ${rules.goal} gym days a week, $${rules.penalty} for each one missed.`));
+  if (s.me !== s.organizer) { box.append(h('p', { className: 'soft' }, `${boss.name} can change the dates and the price.`)); return box; }
+
+  const field = (label, props) => h('label', {}, label, h('input', { required: true, ...props }));
+  const form = h('form', {},
+    field('Start date', { name: 'start', type: 'date', value: rules.start }),
+    field('End date', { name: 'end', type: 'date', value: rules.end }),
+    field('Dollars per missed session', { name: 'penalty', type: 'number', inputMode: 'numeric', min: 1, max: 1000, step: 1, value: rules.penalty }),
+    h('p', { className: 'soft' }, 'Changes apply to the whole term, including weeks that are already over.'),
+    h('button', { className: 'shoot' }, 'Save changes'));
+  form.onsubmit = async e => {
+    e.preventDefault();
+    say('');
+    const { start, end, penalty } = Object.fromEntries(new FormData(form));
+    try {
+      s = await api('rules', { method: 'POST', body: JSON.stringify({ start, end, penalty: Number(penalty) }) });
+      render();
+    } catch (err) { say(err.message); }
+  };
+  box.append(h('details', {}, h('summary', {}, 'Change dates or price'), form));
+  return box;
 }
 
 function photos(list, named) {
@@ -321,7 +365,7 @@ function render() {
 function showLogin() {
   $('nav').hidden = true;
   $('head').replaceChildren(h('div', { className: 'top two' },
-    h('div', {}, h('h1', {}, 'Gym Pot'), h('p', { className: 'lede' }, 'Three gym days a week. Every one you miss puts $5 in the pot.')),
+    h('div', {}, h('h1', {}, 'Gym Pot'), h('p', { className: 'lede' }, 'Three gym days a week. Miss one and you pay into the pot.')),
     barbell('#ffc21a', 3, 3, false)));
   const field = (label, props) => h('label', {}, label, h('input', { required: true, ...props }));
   const form = h('form', {},
@@ -362,7 +406,7 @@ async function toJpeg(file) {
 }
 
 async function refresh() {
-  if (busy) return;
+  if (busy || document.querySelector('details[open]')) return; // do not wipe a form being edited
   try { const fresh = await api('state'); if (!busy) { s = fresh; say(''); render(); } }
   catch (e) { if (e.status === 401) { s = null; showLogin(); } else say(e.message); }
 }

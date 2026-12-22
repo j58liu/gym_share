@@ -4,46 +4,53 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const env = process.env;
-const rules = {
-  start: env.TERM_START || '2027-01-04', // must be a Monday
-  end: env.TERM_END || '2027-04-04',     // must be a Sunday
-  goal: 3,                               // gym days per week
-  penalty: 5,                            // dollars per missed session
-};
+const GOAL = 3; // gym days per week
+// Starting values only. The first member to join changes them in the app.
+const DEFAULTS = { start: '2027-01-04', end: '2027-04-04', penalty: 5 };
 const TIMEZONE = env.TIMEZONE || 'America/Toronto';
 const SESSION_DAYS = 180;
 const MAX_PHOTO = 3e6;
 
 // ---- The bet. Days are 'YYYY-MM-DD' strings; weeks run Monday to Sunday. ----
-const WEEK = 7 * 864e5;
-const weeksIn = (day, start) => (Date.parse(day) - Date.parse(start)) / WEEK;
+const DAY = 864e5, WEEK = 7 * DAY;
+const monday = day => Date.parse(day) - (new Date(day).getUTCDay() + 6) % 7 * DAY;
+const weekOf = (day, start) => Math.round((monday(day) - monday(start)) / WEEK);
 
 // One entry per week of the term. Only finished weeks are charged.
-// Joining mid-week makes that week free; you are on the hook from the next Monday.
+// A week is free when the term covers only part of it, or the member joined partway through it.
 function ledger(joined, days, today, r) {
-  const length = Math.round(weeksIn(r.end, r.start) + 1 / 7);
-  const now = Math.floor(weeksIn(today, r.start)), first = weeksIn(joined, r.start);
-  const weeks = Array.from({ length }, (_, w) => ({
-    count: 0, owes: 0, free: w < first, when: w < now ? 'past' : w === now ? 'now' : 'ahead',
-  }));
-  for (const d of days) weeks[Math.floor(weeksIn(d, r.start))].count++;
+  const now = weekOf(today, r.start);
+  const weeks = Array.from({ length: weekOf(r.end, r.start) + 1 }, (_, w) => {
+    const first = monday(r.start) + w * WEEK;
+    const part = first < Date.parse(r.start) || first + 6 * DAY > Date.parse(r.end);
+    return {
+      monday: new Date(first).toISOString().slice(0, 10), count: 0, owes: 0,
+      free: part ? 'term' : first < Date.parse(joined) ? 'joined' : '',
+      when: w < now ? 'past' : w === now ? 'now' : 'ahead',
+    };
+  });
+  for (const d of days) weeks[weekOf(d, r.start)].count++;
   for (const w of weeks) {
     if (w.when === 'past' && !w.free) w.owes = Math.max(0, r.goal - w.count) * r.penalty;
   }
   return weeks;
 }
 
-function checkRules(r) {
-  const weekday = d => new Date(d).getUTCDay();
-  if (weekday(r.start) !== 1) throw new Error(`TERM_START ${r.start} must be a Monday (YYYY-MM-DD)`);
-  if (weekday(r.end) !== 0 || r.end < r.start) throw new Error(`TERM_END ${r.end} must be a Sunday after TERM_START (YYYY-MM-DD)`);
+// Returns what is wrong with new rules, or '' when they are fine.
+function rulesProblem({ start, end, penalty }) {
+  const isDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d)
+    && !isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
+  if (!isDay(start) || !isDay(end)) return 'Pick a start date and an end date.';
+  if (end <= start) return 'The end date must be after the start date.';
+  if (Date.parse(end) - Date.parse(start) > 366 * DAY) return 'Keep the term to a year or less.';
+  if (!Number.isInteger(penalty) || penalty < 1 || penalty > 1000) return 'Use a whole dollar amount from 1 to 1000.';
+  return '';
 }
 
-module.exports = { ledger, checkRules };
+module.exports = { ledger, rulesProblem };
 if (require.main === module) main();
 
 function main() {
-  checkRules(rules);
   const { DatabaseSync } = require('node:sqlite');
   const dataDir = env.DATA_DIR || path.join(__dirname, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
@@ -81,6 +88,9 @@ function main() {
   }
 
   q("INSERT OR IGNORE INTO settings VALUES ('invite', ?)", crypto.randomBytes(6).toString('hex'));
+  q("INSERT OR IGNORE INTO settings VALUES ('rules', ?)", JSON.stringify(DEFAULTS));
+  const getRules = () => ({ goal: GOAL, ...JSON.parse(q("SELECT value FROM settings WHERE key = 'rules'")[0].value) });
+  const organizer = () => q('SELECT id, name FROM users ORDER BY id LIMIT 1')[0]; // first to join
   const invite = q("SELECT value FROM settings WHERE key = 'invite'")[0].value;
 
   const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -110,7 +120,7 @@ function main() {
   function logIn(req, res, userId) {
     const token = crypto.randomBytes(32).toString('hex');
     q('DELETE FROM sessions WHERE expires < ?', Date.now());
-    q('INSERT INTO sessions VALUES (?, ?, ?)', sha(token), userId, Date.now() + SESSION_DAYS * 864e5);
+    q('INSERT INTO sessions VALUES (?, ?, ?)', sha(token), userId, Date.now() + SESSION_DAYS * DAY);
     setCookie(req, res, token, SESSION_DAYS * 86400);
   }
 
@@ -122,20 +132,23 @@ function main() {
     return failures.get(name)?.count >= 10;
   }
 
-  async function credentials(req) {
-    let b;
+  async function json(req) {
     const raw = await body(req, 1e4);
-    try { b = JSON.parse(raw); } catch { fail(400, 'Bad request.'); }
-    const name = String(b?.name ?? '').trim(), password = String(b?.password ?? '');
+    try { return JSON.parse(raw) || {}; } catch { fail(400, 'Bad request.'); }
+  }
+
+  async function credentials(req) {
+    const b = await json(req);
+    const name = String(b.name ?? '').trim(), password = String(b.password ?? '');
     if (!name || name.length > 20) fail(400, 'Enter a name of up to 20 characters.');
     return { name, password, code: String(b.code ?? '').trim() };
   }
 
   function state(me) {
-    const now = today();
+    const now = today(), rules = getRules();
     const visits = {};
     for (const { user_id, ...v } of q('SELECT id, user_id, day, at FROM checkins ORDER BY day DESC')) {
-      // Changing TERM_START or TERM_END later hides visits outside the term; it does not delete them.
+      // Changing the dates hides visits outside the term; it does not delete them.
       if (v.day >= rules.start && v.day <= rules.end) (visits[user_id] ||= []).push(v);
     }
     const members = q('SELECT id, name, joined FROM users').map(u => {
@@ -144,7 +157,7 @@ function main() {
       return { id: u.id, name: u.name, visits: mine, weeks, owed: weeks.reduce((sum, w) => sum + w.owes, 0) };
     }).sort((a, b) => b.visits.length - a.visits.length || a.name.localeCompare(b.name));
     return {
-      me: me.id, today: now, timezone: TIMEZONE, invite, rules, members,
+      me: me.id, today: now, timezone: TIMEZONE, invite, rules, organizer: organizer().id, members,
       pot: members.reduce((sum, m) => sum + m.owed, 0),
     };
   }
@@ -184,11 +197,20 @@ function main() {
     'POST /api/checkin': async (req, res, me) => {
       const photo = await body(req, MAX_PHOTO);
       if (photo.length < 4 || photo.readUIntBE(0, 3) !== 0xffd8ff) fail(400, 'That is not a JPEG photo.');
-      const day = today();
+      const day = today(), rules = getRules();
       if (day < rules.start || day > rules.end) fail(403, `Check-ins run from ${rules.start} to ${rules.end}.`);
       q(`INSERT INTO checkins (user_id, day, at, photo) VALUES (?, ?, ?, ?)
          ON CONFLICT (user_id, day) DO UPDATE SET at = excluded.at, photo = excluded.photo`,
         me.id, day, Date.now(), photo);
+      return state(me);
+    },
+    'POST /api/rules': async (req, res, me) => {
+      const boss = organizer();
+      if (me.id !== boss.id) fail(403, `Only ${boss.name} can change the bet.`);
+      const { start, end, penalty } = await json(req);
+      const problem = rulesProblem({ start, end, penalty });
+      if (problem) fail(400, problem);
+      q("UPDATE settings SET value = ? WHERE key = 'rules'", JSON.stringify({ start, end, penalty }));
       return state(me);
     },
   };
