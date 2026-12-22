@@ -166,15 +166,19 @@ export function Page({ tab, top, children, photos, named }) {
         renderItem={({ item: { id, at, m } }) => {
           const when = new Date(at).toLocaleString('en-US', { timeZone: s.timezone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
           return (
-            <View style={{ width: cell }}>
+            <View style={{ width: cell, height: cell * 1.25, borderRadius: 12, overflow: 'hidden', backgroundColor: c.line }}>
               {/* ?at changes when a photo is retaken, so the cached one is not shown. */}
               <Image accessibilityLabel={`${m.name}'s gym photo, ${when}`} resizeMethod="resize"
                 source={{ uri: `${login.server}/photo/${id}?at=${at}`, headers: { Authorization: `Bearer ${login.token}` } }}
-                style={{ width: cell, height: cell * 1.25, borderRadius: 12, backgroundColor: c.line }} />
-              {named && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 8 }}>
-                <Plate color={m.color[0]} size={18} /><Words bold size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{m.name}</Words>
-              </View>}
-              <Words soft size={13} style={{ marginTop: named ? 2 : 8 }}>{when}</Words>
+                style={StyleSheet.absoluteFill} />
+              {/* Who took it, on the photo itself */}
+              <View style={styles.by}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                  <Plate color={m.color[0]} size={20} />
+                  <Text numberOfLines={1} style={{ color: '#fff', fontSize: 16, fontWeight: '700', flexShrink: 1 }}>{m.name}{m.id === s.me ? ' (you)' : ''}</Text>
+                </View>
+                <Text numberOfLines={1} style={{ color: '#e4e7e8', fontSize: 12, marginTop: 2 }}>{when}</Text>
+              </View>
             </View>
           );
         }} />
@@ -199,5 +203,6 @@ export const styles = StyleSheet.create({
   button: { minHeight: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, overflow: 'hidden' },
   quiet: { borderWidth: 2, borderColor: '#ffffff70' },
   input: { minHeight: 52, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 17 },
+  by: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 10, backgroundColor: '#000000b0' },
   problem: { backgroundColor: '#b3202c', color: '#fff', fontWeight: '600', fontSize: 15, padding: 12, borderRadius: 10, overflow: 'hidden', marginBottom: 16 },
 });
