@@ -1,13 +1,12 @@
-const http = require('node:http');
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('node:crypto');
+// Runs on Cloudflare Workers. One Durable Object holds the whole group: accounts, photos and rules.
+// The files in public/ are served by Cloudflare itself; only /api and /photo reach this code.
+import { Buffer } from 'node:buffer';
+import crypto from 'node:crypto';
 
-const env = process.env;
 const GOAL = 3; // gym days per week
 // Starting values only. The first member to join changes them in the app.
 const DEFAULTS = { start: '2027-01-04', end: '2027-04-04', penalty: 5 };
-const TIMEZONE = env.TIMEZONE || 'America/Toronto';
+const TIMEZONE = 'America/Toronto'; // a gym day ends at midnight here
 // Everyone keeps one plate colour everywhere: [plate, text on it].
 const COLORS = [['#ffc21a', '#17191c'], ['#e02f3c', '#fff'], ['#2b6be4', '#fff'], ['#12834a', '#fff'],
   ['#ff7a2f', '#17191c'], ['#5fd0c5', '#17191c'], ['#ff9fb2', '#17191c'], ['#dfe3e1', '#17191c']];
@@ -21,7 +20,7 @@ const weekOf = (day, start) => Math.round((monday(day) - monday(start)) / WEEK);
 
 // One entry per week of the term. Only finished weeks are charged.
 // A week is free when the term covers only part of it, or the member joined partway through it.
-function ledger(joined, days, today, r) {
+export function ledger(joined, days, today, r) {
   const now = weekOf(today, r.start);
   const weeks = Array.from({ length: weekOf(r.end, r.start) + 1 }, (_, w) => {
     const first = monday(r.start) + w * WEEK;
@@ -40,7 +39,7 @@ function ledger(joined, days, today, r) {
 }
 
 // How a member's current week stands, in words. `wentToday` also means today is used up.
-function status(weeks, wentToday, today, r, mine) {
+export function status(weeks, wentToday, today, r, mine) {
   const short = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
   if (today < r.start) return { title: 'Starts ' + short(r.start), text: `${r.goal} gym days a week, or $${r.penalty} for each one missed.` };
   if (today > r.end) return { title: 'Term over', text: `${mine ? 'You put' : 'Put'} $${weeks.reduce((sum, w) => sum + w.owes, 0)} in the pot.` };
@@ -58,7 +57,7 @@ function status(weeks, wentToday, today, r, mine) {
 }
 
 // Returns what is wrong with new rules, or '' when they are fine.
-function rulesProblem({ start, end, penalty }) {
+export function rulesProblem({ start, end, penalty }) {
   const isDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d)
     && !isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
   if (!isDay(start) || !isDay(end)) return 'Pick a start date and an end date.';
@@ -68,115 +67,95 @@ function rulesProblem({ start, end, penalty }) {
   return '';
 }
 
-module.exports = { ledger, status, rulesProblem };
-if (require.main === module) main();
+export default {
+  fetch: (req, env) => env.GYM.get(env.GYM.idFromName('gym')).fetch(req),
+};
 
-function main() {
-  const { DatabaseSync } = require('node:sqlite');
-  const dataDir = env.DATA_DIR || path.join(__dirname, 'data');
-  fs.mkdirSync(dataDir, { recursive: true });
-  const db = new DatabaseSync(path.join(dataDir, 'gym.db'));
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-      salt TEXT NOT NULL, hash TEXT NOT NULL, joined TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS sessions (
-      token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS checkins (
-      id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
-      day TEXT NOT NULL, at INTEGER NOT NULL, photo BLOB NOT NULL, UNIQUE (user_id, day));
-    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-  `);
-  const q = (sql, ...args) => db.prepare(sql).all(...args);
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+const hashPassword = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
+const same = (a, b) => crypto.timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
+const random = bytes => crypto.randomBytes(bytes).toString('hex');
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: TIMEZONE });
+const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
-  const sha = s => crypto.createHash('sha256').update(s).digest('hex');
-  const hashPassword = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
-  const same = (a, b) => crypto.timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
-  const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: TIMEZONE });
+async function body(req, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const c of req.body || []) {
+    // Read to the end even when too large: stopping midway freezes the browser's next request.
+    if ((size += c.length) <= limit) chunks.push(c);
+  }
+  if (size > limit) fail(413, 'That is too large to upload.');
+  return Buffer.concat(chunks);
+}
 
-  // Forgotten password: node server.js reset <name>
-  if (process.argv[2] === 'reset') {
-    const name = process.argv.slice(3).join(' ');
-    const [user] = q('SELECT id FROM users WHERE name = ?', name);
-    if (!user) { console.error(`No member called "${name}"`); process.exit(1); }
-    const pw = crypto.randomBytes(5).toString('hex'), salt = crypto.randomBytes(16).toString('hex');
-    q('UPDATE users SET salt = ?, hash = ? WHERE id = ?', salt, hashPassword(pw, salt), user.id);
-    q('DELETE FROM sessions WHERE user_id = ?', user.id);
-    console.log(`New password for ${name}: ${pw}`);
-    return;
+async function json(req) {
+  const raw = await body(req, 1e4);
+  try { return JSON.parse(raw) || {}; } catch { fail(400, 'Bad request.'); }
+}
+
+async function credentials(req) {
+  const b = await json(req);
+  const name = String(b.name ?? '').trim(), password = String(b.password ?? '');
+  if (!name || name.length > 20) fail(400, 'Enter a name of up to 20 characters.');
+  return { name, password, code: String(b.code ?? '').trim() };
+}
+
+// The website keeps its token in a cookie, the phone app sends it in a header.
+function sessionToken(req) {
+  return /^Bearer ([a-f0-9]+)$/.exec(req.headers.get('authorization') || '')?.[1]
+    || /(?:^|;\s*)session=([a-f0-9]+)/.exec(req.headers.get('cookie') || '')?.[1] || '';
+}
+
+function setCookie(req, headers, value, maxAge) {
+  const secure = req.url.startsWith('https:') ? '; Secure' : '';
+  headers.set('Set-Cookie', `session=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure}`);
+}
+
+export class Gym {
+  constructor(ctx, env) {
+    this.sql = ctx.storage.sql;
+    this.invite = env.INVITE; // set with: npx wrangler secret put INVITE
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        salt TEXT NOT NULL, hash TEXT NOT NULL, joined TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS sessions (
+        token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS checkins (
+        id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+        day TEXT NOT NULL, at INTEGER NOT NULL, photo BLOB NOT NULL, UNIQUE (user_id, day));
+      CREATE TABLE IF NOT EXISTS failures (name TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    `);
+    this.q("INSERT OR IGNORE INTO settings VALUES ('rules', ?)", JSON.stringify(DEFAULTS));
   }
 
-  q("INSERT OR IGNORE INTO settings VALUES ('invite', ?)", crypto.randomBytes(6).toString('hex'));
-  q("INSERT OR IGNORE INTO settings VALUES ('rules', ?)", JSON.stringify(DEFAULTS));
-  const getRules = () => ({ goal: GOAL, ...JSON.parse(q("SELECT value FROM settings WHERE key = 'rules'")[0].value) });
-  const organizer = () => q('SELECT id, name FROM users ORDER BY id LIMIT 1')[0]; // first to join
-  const invite = q("SELECT value FROM settings WHERE key = 'invite'")[0].value;
-
-  const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
-
-  async function body(req, limit) {
-    const chunks = [];
-    let size = 0;
-    for await (const c of req) {
-      // Read to the end even when too large: stopping midway freezes the browser's next request.
-      if ((size += c.length) <= limit) chunks.push(c);
-    }
-    if (size > limit) fail(413, 'That is too large to upload.');
-    return Buffer.concat(chunks);
+  q(sql, ...args) { return this.sql.exec(sql, ...args).toArray(); }
+  rules() { return { goal: GOAL, ...JSON.parse(this.q("SELECT value FROM settings WHERE key = 'rules'")[0].value) }; }
+  organizer() { return this.q('SELECT id, name FROM users ORDER BY id LIMIT 1')[0]; } // first to join
+  currentUser(req) {
+    return this.q(`SELECT u.id, u.name FROM sessions s JOIN users u ON u.id = s.user_id
+                   WHERE s.token = ? AND s.expires > ?`, sha(sessionToken(req)), Date.now())[0];
   }
 
-  // The website keeps its token in a cookie, the phone app sends it in a header.
-  function sessionToken(req) {
-    return /^Bearer ([a-f0-9]+)$/.exec(req.headers.authorization || '')?.[1]
-      || /(?:^|;\s*)session=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1] || '';
-  }
-  function currentUser(req) {
-    return q(`SELECT u.id, u.name FROM sessions s JOIN users u ON u.id = s.user_id
-              WHERE s.token = ? AND s.expires > ?`, sha(sessionToken(req)), Date.now())[0];
-  }
-  function setCookie(req, res, value, maxAge) {
-    const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `session=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure}`);
-  }
-  function logIn(req, res, user) {
-    const token = crypto.randomBytes(32).toString('hex');
-    q('DELETE FROM sessions WHERE expires < ?', Date.now());
-    q('INSERT INTO sessions VALUES (?, ?, ?)', sha(token), user.id, Date.now() + SESSION_DAYS * DAY);
-    if (req.headers['x-client'] === 'app') return { ...state(user), token };
-    setCookie(req, res, token, SESSION_DAYS * 86400);
-    return state(user);
+  logIn(req, headers, user) {
+    const token = random(32);
+    this.q('DELETE FROM sessions WHERE expires < ?', Date.now());
+    this.q('INSERT INTO sessions VALUES (?, ?, ?)', sha(token), user.id, Date.now() + SESSION_DAYS * DAY);
+    if (req.headers.get('x-client') === 'app') return { ...this.state(user), token };
+    setCookie(req, headers, token, SESSION_DAYS * 86400);
+    return this.state(user);
   }
 
-  // ponytail: in-memory, resets on restart; fine for one process and a group of friends.
-  const failures = new Map();
-  function tooManyFailures(name) {
-    const f = failures.get(name);
-    if (f && f.until < Date.now()) failures.delete(name);
-    return failures.get(name)?.count >= 10;
-  }
-
-  async function json(req) {
-    const raw = await body(req, 1e4);
-    try { return JSON.parse(raw) || {}; } catch { fail(400, 'Bad request.'); }
-  }
-
-  async function credentials(req) {
-    const b = await json(req);
-    const name = String(b.name ?? '').trim(), password = String(b.password ?? '');
-    if (!name || name.length > 20) fail(400, 'Enter a name of up to 20 characters.');
-    return { name, password, code: String(b.code ?? '').trim() };
-  }
-
-  function state(me) {
-    const now = today(), rules = getRules();
+  state(me) {
+    const now = today(), rules = this.rules();
     const visits = {};
-    for (const { user_id, ...v } of q('SELECT id, user_id, day, at FROM checkins ORDER BY day DESC')) {
+    for (const { user_id, ...v } of this.q('SELECT id, user_id, day, at FROM checkins ORDER BY day DESC')) {
       // Changing the dates hides visits outside the term; it does not delete them.
       if (v.day >= rules.start && v.day <= rules.end) (visits[user_id] ||= []).push(v);
     }
-    const members = q('SELECT id, name, joined FROM users').map(u => {
+    const members = this.q('SELECT id, name, joined FROM users').map(u => {
       const mine = visits[u.id] || [];
       const weeks = ledger(u.joined, mine.map(v => v.day), now, rules);
       return {
@@ -187,101 +166,83 @@ function main() {
     // Equal totals share a rank.
     for (const m of members) m.rank = 1 + members.filter(o => o.visits.length > m.visits.length).length;
     return {
-      me: me.id, today: now, timezone: TIMEZONE, invite, rules, organizer: organizer().id, members,
+      me: me.id, today: now, timezone: TIMEZONE, invite: this.invite, rules, organizer: this.organizer().id, members,
       pot: members.reduce((sum, m) => sum + m.owed, 0),
     };
   }
 
-  const routes = {
-    'POST /api/join': async (req, res) => {
+  routes = {
+    'POST /api/join': async (req, headers) => {
       const { name, password, code } = await credentials(req);
-      if (!same(code, invite)) fail(403, 'That invite code is not right. Ask a friend for the link.');
+      if (!this.invite || !same(code, this.invite)) fail(403, 'That invite code is not right. Ask a friend for the link.');
       if (password.length < 8) fail(400, 'Use a password of at least 8 characters.');
-      if (q('SELECT 1 FROM users WHERE name = ?', name).length) fail(409, 'That name is taken.');
-      const salt = crypto.randomBytes(16).toString('hex');
-      const [user] = q('INSERT INTO users (name, salt, hash, joined) VALUES (?, ?, ?, ?) RETURNING id',
+      if (this.q('SELECT 1 FROM users WHERE name = ?', name).length) fail(409, 'That name is taken.');
+      const salt = random(16);
+      const [user] = this.q('INSERT INTO users (name, salt, hash, joined) VALUES (?, ?, ?, ?) RETURNING id',
         name, salt, hashPassword(password, salt), today());
-      return logIn(req, res, user);
+      return this.logIn(req, headers, user);
     },
-    'POST /api/login': async (req, res) => {
+    'POST /api/login': async (req, headers) => {
       const { name, password } = await credentials(req);
-      const key = name.toLowerCase();
-      if (tooManyFailures(key)) fail(429, 'Too many tries. Wait 15 minutes.');
-      const [user] = q('SELECT id, salt, hash FROM users WHERE name = ?', name);
+      const key = name.toLowerCase(), now = Date.now();
+      this.q('DELETE FROM failures WHERE until < ?', now);
+      if (this.q('SELECT count FROM failures WHERE name = ?', key)[0]?.count >= 10) fail(429, 'Too many tries. Wait 15 minutes.');
+      const [user] = this.q('SELECT id, salt, hash FROM users WHERE name = ?', name);
       if (!user || !same(hashPassword(password, user.salt), user.hash)) {
-        if (user) failures.set(key, { count: (failures.get(key)?.count || 0) + 1, until: Date.now() + 9e5 });
+        if (user) this.q(`INSERT INTO failures VALUES (?, 1, ?)
+                          ON CONFLICT (name) DO UPDATE SET count = count + 1, until = excluded.until`, key, now + 9e5);
         fail(401, 'Wrong name or password.');
       }
-      failures.delete(key);
-      return logIn(req, res, user);
+      this.q('DELETE FROM failures WHERE name = ?', key);
+      return this.logIn(req, headers, user);
     },
-    'POST /api/logout': (req, res) => {
-      q('DELETE FROM sessions WHERE token = ?', sha(sessionToken(req)));
-      setCookie(req, res, '', 0);
+    'POST /api/logout': (req, headers) => {
+      this.q('DELETE FROM sessions WHERE token = ?', sha(sessionToken(req)));
+      setCookie(req, headers, '', 0);
       return {};
     },
-    'GET /api/state': (req, res, me) => state(me),
+    'GET /api/state': (req, headers, me) => this.state(me),
     // One check-in per day, dated by the server. A second photo the same day replaces the first.
-    'POST /api/checkin': async (req, res, me) => {
+    'POST /api/checkin': async (req, headers, me) => {
       const photo = await body(req, MAX_PHOTO);
       if (photo.length < 4 || photo.readUIntBE(0, 3) !== 0xffd8ff) fail(400, 'That is not a JPEG photo.');
-      const day = today(), rules = getRules();
+      const day = today(), rules = this.rules();
       if (day < rules.start || day > rules.end) fail(403, `Check-ins run from ${rules.start} to ${rules.end}.`);
-      q(`INSERT INTO checkins (user_id, day, at, photo) VALUES (?, ?, ?, ?)
-         ON CONFLICT (user_id, day) DO UPDATE SET at = excluded.at, photo = excluded.photo`,
+      this.q(`INSERT INTO checkins (user_id, day, at, photo) VALUES (?, ?, ?, ?)
+              ON CONFLICT (user_id, day) DO UPDATE SET at = excluded.at, photo = excluded.photo`,
         me.id, day, Date.now(), photo);
-      return state(me);
+      return this.state(me);
     },
-    'POST /api/rules': async (req, res, me) => {
-      const boss = organizer();
+    'POST /api/rules': async (req, headers, me) => {
+      const boss = this.organizer();
       if (me.id !== boss.id) fail(403, `Only ${boss.name} can change the bet.`);
       const { start, end, penalty } = await json(req);
       const problem = rulesProblem({ start, end, penalty });
       if (problem) fail(400, problem);
-      q("UPDATE settings SET value = ? WHERE key = 'rules'", JSON.stringify({ start, end, penalty }));
-      return state(me);
+      this.q("UPDATE settings SET value = ? WHERE key = 'rules'", JSON.stringify({ start, end, penalty }));
+      return this.state(me);
     },
   };
-  const open = new Set(['POST /api/join', 'POST /api/login', 'POST /api/logout']);
-  const files = {
-    '/': ['index.html', 'text/html; charset=utf-8'],
-    '/manifest.json': ['manifest.json', 'application/manifest+json'],
-    '/icon.png': ['icon.png', 'image/png'],
-    '/archivo.woff2': ['archivo.woff2', 'font/woff2'],
-  };
 
-  http.createServer(async (req, res) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy',
-      "default-src 'self'; img-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
-    const send = (status, type, data, cache = 'no-store') => {
-      res.writeHead(status, { 'Content-Type': type, 'Cache-Control': cache });
-      res.end(data);
-    };
+  async fetch(req) {
+    const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
     try {
-      const url = req.url.split('?')[0];
-      if (req.method === 'GET' && Object.hasOwn(files, url)) {
-        const [file, type] = files[url];
-        return send(200, type, fs.readFileSync(path.join(__dirname, 'public', file)), 'no-cache');
-      }
-      const key = `${req.method} ${url}`;
+      const key = `${req.method} ${new URL(req.url).pathname}`;
       const photoId = /^GET \/photo\/(\d+)$/.exec(key)?.[1];
-      if (!photoId && !Object.hasOwn(routes, key)) fail(404, 'Not found.');
-      const me = currentUser(req);
-      if (!me && !open.has(key)) fail(401, 'Please log in.');
+      if (!photoId && !Object.hasOwn(this.routes, key)) fail(404, 'Not found.');
+      const me = this.currentUser(req);
+      if (!me && !['POST /api/join', 'POST /api/login', 'POST /api/logout'].includes(key)) fail(401, 'Please log in.');
       if (photoId) {
-        const [row] = q('SELECT photo FROM checkins WHERE id = ?', Number(photoId));
+        const [row] = this.q('SELECT photo FROM checkins WHERE id = ?', Number(photoId));
         if (!row) fail(404, 'Not found.');
-        return send(200, 'image/jpeg', row.photo, 'private, max-age=86400');
+        headers.set('Content-Type', 'image/jpeg');
+        headers.set('Cache-Control', 'private, max-age=86400');
+        return new Response(row.photo, { headers });
       }
-      send(200, 'application/json', JSON.stringify(await routes[key](req, res, me)));
+      return Response.json(await this.routes[key](req, headers, me), { headers });
     } catch (e) {
       if (!e.status) console.error(e);
-      if (!res.headersSent) send(e.status || 500, 'application/json',
-        JSON.stringify({ error: e.status ? e.message : 'Something broke. Try again.' }));
+      return Response.json({ error: e.status ? e.message : 'Something broke. Try again.' }, { status: e.status || 500, headers });
     }
-  }).listen(env.PORT || 3000, () => {
-    console.log(`Running at http://localhost:${env.PORT || 3000}\nInvite link: <your address>/?code=${invite}`);
-  });
+  }
 }

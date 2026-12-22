@@ -1,6 +1,7 @@
 // node test.js
-const assert = require('node:assert');
-const { ledger, status, rulesProblem } = require('./server.js');
+import assert from 'node:assert';
+import { parseInvite } from './mobile/src/invite.js';
+import { ledger, rulesProblem, status } from './server.js';
 const owed = (...args) => ledger(...args).reduce((sum, w) => sum + w.owes, 0);
 const r = { start: '2027-01-04', end: '2027-01-17', goal: 3, penalty: 5 }; // two weeks
 const early = '2026-12-25', full = ['2027-01-04', '2027-01-06', '2027-01-10'];
@@ -44,7 +45,6 @@ assert.equal(rulesProblem(mid), '');
 for (const bad of [{ end: r.start }, { start: 'nope' }, { start: '2027-02-31', end: '2027-04-01' }, { end: '2030-01-01' },
   { penalty: 0 }, { penalty: 2.5 }, { penalty: '5' }, { penalty: undefined }]) assert.ok(rulesProblem({ ...r, ...bad }), JSON.stringify(bad));
 // The phone app gets the server address out of the invite link.
-const { parseInvite } = require('./mobile/src/invite.js');
 assert.deepEqual(parseInvite(' https://gym.example.com/?code=ab12 '), { server: 'https://gym.example.com', code: 'ab12' });
 assert.deepEqual(parseInvite('gym.example.com'), { server: 'https://gym.example.com', code: '' });
 assert.deepEqual(parseInvite('http://192.168.1.5:3000/?code=ab12'), { server: 'http://192.168.1.5:3000', code: 'ab12' });
