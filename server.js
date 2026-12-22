@@ -8,6 +8,9 @@ const GOAL = 3; // gym days per week
 // Starting values only. The first member to join changes them in the app.
 const DEFAULTS = { start: '2027-01-04', end: '2027-04-04', penalty: 5 };
 const TIMEZONE = env.TIMEZONE || 'America/Toronto';
+// Everyone keeps one plate colour everywhere: [plate, text on it].
+const COLORS = [['#ffc21a', '#17191c'], ['#e02f3c', '#fff'], ['#2b6be4', '#fff'], ['#12834a', '#fff'],
+  ['#ff7a2f', '#17191c'], ['#5fd0c5', '#17191c'], ['#ff9fb2', '#17191c'], ['#dfe3e1', '#17191c']];
 const SESSION_DAYS = 180;
 const MAX_PHOTO = 3e6;
 
@@ -36,6 +39,24 @@ function ledger(joined, days, today, r) {
   return weeks;
 }
 
+// How a member's current week stands, in words. `wentToday` also means today is used up.
+function status(weeks, wentToday, today, r, mine) {
+  const short = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+  if (today < r.start) return { title: 'Starts ' + short(r.start), text: `${r.goal} gym days a week, or $${r.penalty} for each one missed.` };
+  if (today > r.end) return { title: 'Term over', text: `${mine ? 'You put' : 'Put'} $${weeks.reduce((sum, w) => sum + w.owes, 0)} in the pot.` };
+  const i = weekOf(today, r.start), { count, free } = weeks[i], next = weeks[i + 1];
+  if (free) {
+    const why = free === 'joined' ? 'Joined mid-week' : i === 0 ? 'The term starts mid-week' : 'The term ends mid-week';
+    return { title: 'Free week', text: why + (next && !next.free ? ', so the bet starts on Monday.' : ', so there is nothing to pay.') };
+  }
+  const weekday = new Date(today).getUTCDay(); // 0 is Sunday
+  const need = r.goal - count, left = (7 - weekday) % 7 + (wentToday ? 0 : 1);
+  if (need <= 0) return { title: 'Week done', text: `${count} gym days. Nothing to pay this week.` };
+  if (need > left) return { title: `Short by ${need - left}`, text: `This week will cost at least $${(need - left) * r.penalty}.` };
+  if (need < left) return { title: `${need} to go`, text: `${need} more by Sunday, or pay $${need * r.penalty}.` };
+  return { title: `${need} to go`, text: need === 1 ? `${weekday === 0 ? 'Today' : 'Sunday'} is the last chance, or pay $${r.penalty}.` : 'No rest days left this week.' };
+}
+
 // Returns what is wrong with new rules, or '' when they are fine.
 function rulesProblem({ start, end, penalty }) {
   const isDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d)
@@ -47,7 +68,7 @@ function rulesProblem({ start, end, penalty }) {
   return '';
 }
 
-module.exports = { ledger, rulesProblem };
+module.exports = { ledger, status, rulesProblem };
 if (require.main === module) main();
 
 function main() {
@@ -106,22 +127,26 @@ function main() {
     return Buffer.concat(chunks);
   }
 
-  function cookieToken(req) {
-    return /(?:^|;\s*)session=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1] || '';
+  // The website keeps its token in a cookie, the phone app sends it in a header.
+  function sessionToken(req) {
+    return /^Bearer ([a-f0-9]+)$/.exec(req.headers.authorization || '')?.[1]
+      || /(?:^|;\s*)session=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1] || '';
   }
   function currentUser(req) {
     return q(`SELECT u.id, u.name FROM sessions s JOIN users u ON u.id = s.user_id
-              WHERE s.token = ? AND s.expires > ?`, sha(cookieToken(req)), Date.now())[0];
+              WHERE s.token = ? AND s.expires > ?`, sha(sessionToken(req)), Date.now())[0];
   }
   function setCookie(req, res, value, maxAge) {
     const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
     res.setHeader('Set-Cookie', `session=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure}`);
   }
-  function logIn(req, res, userId) {
+  function logIn(req, res, user) {
     const token = crypto.randomBytes(32).toString('hex');
     q('DELETE FROM sessions WHERE expires < ?', Date.now());
-    q('INSERT INTO sessions VALUES (?, ?, ?)', sha(token), userId, Date.now() + SESSION_DAYS * DAY);
+    q('INSERT INTO sessions VALUES (?, ?, ?)', sha(token), user.id, Date.now() + SESSION_DAYS * DAY);
+    if (req.headers['x-client'] === 'app') return { ...state(user), token };
     setCookie(req, res, token, SESSION_DAYS * 86400);
+    return state(user);
   }
 
   // ponytail: in-memory, resets on restart; fine for one process and a group of friends.
@@ -154,8 +179,13 @@ function main() {
     const members = q('SELECT id, name, joined FROM users').map(u => {
       const mine = visits[u.id] || [];
       const weeks = ledger(u.joined, mine.map(v => v.day), now, rules);
-      return { id: u.id, name: u.name, visits: mine, weeks, owed: weeks.reduce((sum, w) => sum + w.owes, 0) };
+      return {
+        id: u.id, name: u.name, color: COLORS[(u.id - 1) % COLORS.length], visits: mine, weeks, owed: weeks.reduce((sum, w) => sum + w.owes, 0),
+        status: status(weeks, mine[0]?.day === now, now, rules, u.id === me.id),
+      };
     }).sort((a, b) => b.visits.length - a.visits.length || a.name.localeCompare(b.name));
+    // Equal totals share a rank.
+    for (const m of members) m.rank = 1 + members.filter(o => o.visits.length > m.visits.length).length;
     return {
       me: me.id, today: now, timezone: TIMEZONE, invite, rules, organizer: organizer().id, members,
       pot: members.reduce((sum, m) => sum + m.owed, 0),
@@ -171,8 +201,7 @@ function main() {
       const salt = crypto.randomBytes(16).toString('hex');
       const [user] = q('INSERT INTO users (name, salt, hash, joined) VALUES (?, ?, ?, ?) RETURNING id',
         name, salt, hashPassword(password, salt), today());
-      logIn(req, res, user.id);
-      return state(user);
+      return logIn(req, res, user);
     },
     'POST /api/login': async (req, res) => {
       const { name, password } = await credentials(req);
@@ -184,11 +213,10 @@ function main() {
         fail(401, 'Wrong name or password.');
       }
       failures.delete(key);
-      logIn(req, res, user.id);
-      return state(user);
+      return logIn(req, res, user);
     },
     'POST /api/logout': (req, res) => {
-      q('DELETE FROM sessions WHERE token = ?', sha(cookieToken(req)));
+      q('DELETE FROM sessions WHERE token = ?', sha(sessionToken(req)));
       setCookie(req, res, '', 0);
       return {};
     },

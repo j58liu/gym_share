@@ -157,11 +157,8 @@ async function api(path, options) {
   return data;
 }
 
-// ---- Plates: everyone keeps one colour everywhere. [plate, text on it] ----
-const COLOURS = [['#ffc21a', '#17191c'], ['#e02f3c', '#fff'], ['#2b6be4', '#fff'], ['#12834a', '#fff'],
-  ['#ff7a2f', '#17191c'], ['#5fd0c5', '#17191c'], ['#ff9fb2', '#17191c'], ['#dfe3e1', '#17191c']];
-const colour = m => COLOURS[(m.id - 1) % COLOURS.length];
-const paint = (el, m) => { const [a, b] = colour(m); el.style.setProperty('--plate', a); el.style.setProperty('--on', b); return el; };
+// ---- Plates ----
+const paint = (el, m) => { const [a, b] = m.color; el.style.setProperty('--plate', a); el.style.setProperty('--on', b); return el; };
 
 function svg(viewBox, inner, attrs) {
   const el = attr(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), { viewBox, 'aria-hidden': 'true', ...attrs });
@@ -169,7 +166,7 @@ function svg(viewBox, inner, attrs) {
   return el;
 }
 const plate = (m, size) => svg('0 0 48 48', `
-  <circle cx="24" cy="24" r="23.5" fill="${colour(m)[0]}"/>
+  <circle cx="24" cy="24" r="23.5" fill="${m.color[0]}"/>
   <circle cx="24" cy="24" r="17" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="2"/>
   <circle cx="24" cy="24" r="8.5" fill="#b9bec2"/><circle cx="24" cy="24" r="3.6" fill="#17191c"/>`, { width: size, height: size, style: 'flex:none' });
 
@@ -196,27 +193,7 @@ function barbell(fill, count, goal, animate) {
 const DAY = 864e5;
 const date = (day, options) => new Date(day + 'T00:00Z').toLocaleDateString(undefined, { timeZone: 'UTC', ...options });
 const addDays = (day, n) => new Date(Date.parse(day) + n * DAY).toISOString().slice(0, 10);
-const rankOf = m => 1 + s.members.filter(o => o.visits.length > m.visits.length).length; // ties share a rank
 const byId = id => s.members.find(m => m.id === id);
-
-function status(m) {
-  const { rules, today } = s, mine = m.id === s.me;
-  if (today < rules.start) return { title: 'Starts ' + date(rules.start, { month: 'short', day: 'numeric' }), text: `${rules.goal} gym days a week, or $${rules.penalty} for each one missed.` };
-  if (today > rules.end) return { title: 'Term over', text: `${mine ? 'You put' : 'Put'} $${m.owed} in the pot.` };
-  const w = m.weeks.findIndex(x => x.when === 'now'), { count, free } = m.weeks[w];
-  const next = m.weeks[w + 1];
-  const need = rules.goal - count;
-  const sunday = addDays(m.weeks[w].monday, 6);
-  const left = (Date.parse(sunday) - Date.parse(today)) / DAY + (m.visits[0]?.day === today ? 0 : 1);
-  if (free) {
-    const why = free === 'joined' ? 'Joined mid-week' : w === 0 ? 'The term starts mid-week' : 'The term ends mid-week';
-    return { title: 'Free week', text: why + (next && !next.free ? ', so the bet starts on Monday.' : ', so there is nothing to pay.') };
-  }
-  if (need <= 0) return { title: 'Week done', text: `${count} gym days. Nothing to pay this week.` };
-  if (need > left) return { title: `Short by ${need - left}`, text: `This week will cost at least $${(need - left) * rules.penalty}.` };
-  if (need === left) return { title: `${need} to go`, text: need === 1 ? `${sunday === today ? 'Today' : 'Sunday'} is the last chance, or pay $${rules.penalty}.` : 'No rest days left this week.' };
-  return { title: `${need} to go`, text: `${need} more by Sunday, or pay $${need * rules.penalty}.` };
-}
 
 // ---- Screens ----
 function bar(back) {
@@ -254,13 +231,13 @@ function camera(m) {
 function dashboard(m) {
   const { rules, today } = s, mine = m.id === s.me;
   const running = today >= rules.start && today <= rules.end;
-  const now = m.weeks.find(w => w.when === 'now'), { title, text } = status(m);
+  const now = m.weeks.find(w => w.when === 'now'), { title, text } = m.status;
   $('head').replaceChildren(bar(!mine), h('div', { className: 'top two' },
     h('div', {},
       h('div', { className: 'who' }, plate(m, 36), m.name),
       h('h1', {}, title), h('p', { className: 'lede' }, text)),
     h('div', {},
-      barbell(colour(m)[0], now ? now.count : 0, rules.goal, mine && justLoaded),
+      barbell(m.color[0], now ? now.count : 0, rules.goal, mine && justLoaded),
       mine && running ? camera(m) : null)));
   if (mine) justLoaded = false;
 
@@ -283,7 +260,7 @@ function dashboard(m) {
     paint(h('div', { className: 'cols' },
       h('section', {},
         h('dl', { className: 'numbers' }, number('Gym days', String(m.visits.length)),
-          number('Rank', `${rankOf(m)}/${s.members.length}`), number('In the pot', '$' + m.owed)),
+          number('Rank', `${m.rank}/${s.members.length}`), number('In the pot', '$' + m.owed)),
         h('h2', {}, 'The term'), term),
       h('section', {}, h('h2', {}, 'Photos'), photos(m.visits.map(v => ({ ...v, m })), false))), m));
   paint($('head'), m);
@@ -303,8 +280,8 @@ function group() {
       { 'aria-label': 'What each person has put in the pot' })));
 
   const list = h('ol', { className: 'rank' }, members.map(m => h('li', {}, h('a', { href: m.id === s.me ? '#' : '#u' + m.id },
-    h('span', { className: 'wide' }, String(rankOf(m))), plate(m, 44),
-    h('span', {}, h('b', {}, m.name + (m.id === s.me ? ' (you)' : '')), h('small', {}, status(m).title)),
+    h('span', { className: 'wide' }, String(m.rank)), plate(m, 44),
+    h('span', {}, h('b', {}, m.name + (m.id === s.me ? ' (you)' : '')), h('small', {}, m.status.title)),
     h('span', { className: 'total' }, h('span', { className: 'wide' }, String(m.visits.length)),
       h('small', {}, m.visits.length === 1 ? 'day' : 'days'))))));
   const all = members.flatMap(m => m.visits.map(v => ({ ...v, m }))).sort((a, b) => b.at - a.at).slice(0, 60);

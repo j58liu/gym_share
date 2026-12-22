@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Gym Pot",
+    "slug": "gym-pot",
+    "scheme": "gympot",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["ios", "android"],
+    "ios": {
+      "bundleIdentifier": "com.gympot.bet",
+      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": {
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true },
+        "NSLocalNetworkUsageDescription": "Connects to a Gym Pot server on your own Wi-Fi."
+      }
+    },
+    "android": {
+      "package": "com.gympot.bet",
+      "adaptiveIcon": {
+        "backgroundColor": "#17191c",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      ["expo-font", { "fonts": ["./assets/fonts/ArchivoWide.ttf"] }],
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 160, "backgroundColor": "#17191c" }],
+      "expo-secure-store",
+      ["expo-camera", {
+        "cameraPermission": "Gym Pot uses the camera so you can prove you went to the gym.",
+        "microphonePermission": false,
+        "recordAudioAndroid": false
+      }],
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }],
+      "@react-native-community/datetimepicker"
+    ]
+  }
+}
