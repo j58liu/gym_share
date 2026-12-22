@@ -230,15 +230,14 @@ function camera(m) {
 // Same dashboard for everyone; only your own has the camera button.
 function dashboard(m) {
   const { rules, today } = s, mine = m.id === s.me;
-  const running = today >= rules.start && today <= rules.end;
-  const now = m.weeks.find(w => w.when === 'now'), { title, text } = m.status;
+  const { title, text } = m.status;
   $('head').replaceChildren(bar(!mine), h('div', { className: 'top two' },
     h('div', {},
       h('div', { className: 'who' }, plate(m, 36), m.name),
       h('h1', {}, title), h('p', { className: 'lede' }, text)),
     h('div', {},
-      barbell(m.color[0], now ? now.count : 0, rules.goal, mine && justLoaded),
-      mine && running ? camera(m) : null)));
+      barbell(m.color[0], m.thisWeek, rules.goal, mine && justLoaded),
+      mine && today <= rules.end ? camera(m) : null)));
   if (mine) justLoaded = false;
 
   const number = (label, value) => h('div', {}, h('dt', {}, label), h('dd', { className: 'wide' }, value));
@@ -259,7 +258,7 @@ function dashboard(m) {
   $('app').replaceChildren(
     paint(h('div', { className: 'cols' },
       h('section', {},
-        h('dl', { className: 'numbers' }, number('Gym days', String(m.visits.length)),
+        h('dl', { className: 'numbers' }, number('Gym days', String(m.days)),
           number('Rank', `${m.rank}/${s.members.length}`), number('In the pot', '$' + m.owed)),
         h('h2', {}, 'The term'), term, !mine && s.me === s.organizer ? resetPassword(m) : null),
       h('section', {}, h('h2', {}, 'Photos'), photos(m.visits.map(v => ({ ...v, m })), false))), m));
@@ -295,8 +294,8 @@ function group() {
   const list = h('ol', { className: 'rank' }, members.map(m => h('li', {}, h('a', { href: m.id === s.me ? '#' : '#u' + m.id },
     h('span', { className: 'wide' }, String(m.rank)), plate(m, 44),
     h('span', {}, h('b', {}, m.name + (m.id === s.me ? ' (you)' : '')), h('small', {}, m.status.title)),
-    h('span', { className: 'total' }, h('span', { className: 'wide' }, String(m.visits.length)),
-      h('small', {}, m.visits.length === 1 ? 'day' : 'days'))))));
+    h('span', { className: 'total' }, h('span', { className: 'wide' }, String(m.days)),
+      h('small', {}, m.days === 1 ? 'day' : 'days'))))));
   const all = members.flatMap(m => m.visits.map(v => ({ ...v, m }))).sort((a, b) => b.at - a.at).slice(0, 60);
   $('app').replaceChildren(h('div', { className: 'cols' },
     h('section', {}, h('h2', {}, 'Most gym days'), list, theBet()),

@@ -9,9 +9,7 @@ export default function Dashboard({ m, tab }) {
   const { s, error } = useSession();
   const c = useColors();
   const { rules, today } = s, mine = m.id === s.me;
-  const running = today >= rules.start && today <= rules.end;
   const wentToday = m.visits[0]?.day === today;
-  const now = m.weeks.find(w => w.when === 'now');
 
   return (
     <Page tab={tab} photos={m.visits.map(v => ({ ...v, m }))} top={
@@ -25,13 +23,13 @@ export default function Dashboard({ m, tab }) {
           <Text style={{ color: '#ced3d5', fontSize: 17, marginTop: 6 }}>{m.status.text}</Text>
           {error ? <Text style={{ color: '#ff9a92', fontSize: 15, marginTop: 10 }}>{error}</Text> : null}
         </View>
-        <Barbell color={m.color[0]} count={now ? now.count : 0} goal={rules.goal} />
-        {mine && running && <Button title={wentToday ? "Retake today's photo" : "Take today's gym photo"} quiet={wentToday}
+        <Barbell color={m.color[0]} count={m.thisWeek} goal={rules.goal} />
+        {mine && today <= rules.end && <Button title={wentToday ? "Retake today's photo" : "Take today's gym photo"} quiet={wentToday}
           color={m.color[0]} on={m.color[1]} onPress={() => router.push('/camera')} />}
       </View>
     }>
       <View style={{ flexDirection: 'row', marginBottom: 32 }}>
-        {[['Gym days', m.visits.length], ['Rank', `${m.rank}/${s.members.length}`], ['In the pot', `$${m.owed}`]].map(([label, value], i) =>
+        {[['Gym days', m.days], ['Rank', `${m.rank}/${s.members.length}`], ['In the pot', `$${m.owed}`]].map(([label, value], i) =>
           <View key={label} accessible style={[{ flex: 1 }, i > 0 && { paddingLeft: 16, borderLeftWidth: 1, borderColor: c.line }]}>
             <Words soft size={14}>{label}</Words>
             <Words wide size={28} adjustsFontSizeToFit numberOfLines={1}>{value}</Words>

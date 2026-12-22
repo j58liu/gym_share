@@ -28,7 +28,7 @@ assert.equal(owed(early, [], '2027-01-11', { ...r, penalty: 8 }), 24); // price 
 
 const says = (joined, days, today, rules = r) =>
   Object.values(status(ledger(joined, days, today, rules), days.includes(today), today, rules, true)).join(' | ');
-assert.equal(says(early, [], '2027-01-01'), 'Starts Jan 4 | 3 gym days a week, or $5 for each one missed.');
+assert.equal(says(early, [], '2027-01-01'), 'Starts Jan 4 | Photos before then are practice. They do not count toward the pot or the ranking.');
 assert.equal(says(early, [], '2027-01-04'), '3 to go | 3 more by Sunday, or pay $15.');
 assert.equal(says(early, [], '2027-01-08'), '3 to go | No rest days left this week.');
 assert.equal(says(early, [], '2027-01-09'), 'Short by 1 | This week will cost at least $5.');

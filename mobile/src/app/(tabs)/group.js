@@ -47,8 +47,8 @@ export default function Group() {
             <Words soft size={14}>{m.status.title}</Words>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Words wide size={23}>{m.visits.length}</Words>
-            <Words soft size={14}>{m.visits.length === 1 ? 'day' : 'days'}</Words>
+            <Words wide size={23}>{m.days}</Words>
+            <Words soft size={14}>{m.days === 1 ? 'day' : 'days'}</Words>
           </View>
         </Pressable>))}
 

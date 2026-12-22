@@ -41,7 +41,7 @@ export function ledger(joined, days, today, r) {
 // How a member's current week stands, in words. `wentToday` also means today is used up.
 export function status(weeks, wentToday, today, r, mine) {
   const short = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
-  if (today < r.start) return { title: 'Starts ' + short(r.start), text: `${r.goal} gym days a week, or $${r.penalty} for each one missed.` };
+  if (today < r.start) return { title: 'Starts ' + short(r.start), text: 'Photos before then are practice. They do not count toward the pot or the ranking.' };
   if (today > r.end) return { title: 'Term over', text: `${mine ? 'You put' : 'Put'} $${weeks.reduce((sum, w) => sum + w.owes, 0)} in the pot.` };
   const i = weekOf(today, r.start), { count, free } = weeks[i], next = weeks[i + 1];
   if (free) {
@@ -152,19 +152,21 @@ export class Gym {
     const now = today(), rules = this.rules();
     const visits = {};
     for (const { user_id, ...v } of this.q('SELECT id, user_id, day, at FROM checkins ORDER BY day DESC')) {
-      // Changing the dates hides visits outside the term; it does not delete them.
-      if (v.day >= rules.start && v.day <= rules.end) (visits[user_id] ||= []).push(v);
+      // Visits before the term are practice. Changing the dates hides later ones; it does not delete them.
+      if (v.day <= rules.end) (visits[user_id] ||= []).push(v);
     }
     const members = this.q('SELECT id, name, joined FROM users').map(u => {
       const mine = visits[u.id] || [];
-      const weeks = ledger(u.joined, mine.map(v => v.day), now, rules);
+      const counted = mine.map(v => v.day).filter(day => day >= rules.start);
+      const weeks = ledger(u.joined, counted, now, rules);
       return {
-        id: u.id, name: u.name, color: COLORS[(u.id - 1) % COLORS.length], visits: mine, weeks, owed: weeks.reduce((sum, w) => sum + w.owes, 0),
+        id: u.id, name: u.name, color: COLORS[(u.id - 1) % COLORS.length], visits: mine, days: counted.length,
+        thisWeek: mine.filter(v => monday(v.day) === monday(now)).length, weeks, owed: weeks.reduce((sum, w) => sum + w.owes, 0),
         status: status(weeks, mine[0]?.day === now, now, rules, u.id === me.id),
       };
-    }).sort((a, b) => b.visits.length - a.visits.length || a.name.localeCompare(b.name));
+    }).sort((a, b) => b.days - a.days || a.name.localeCompare(b.name));
     // Equal totals share a rank.
-    for (const m of members) m.rank = 1 + members.filter(o => o.visits.length > m.visits.length).length;
+    for (const m of members) m.rank = 1 + members.filter(o => o.days > m.days).length;
     return {
       me: me.id, today: now, timezone: TIMEZONE, invite: this.invite, rules, organizer: this.organizer().id, members,
       pot: members.reduce((sum, m) => sum + m.owed, 0),
@@ -207,7 +209,7 @@ export class Gym {
       const photo = await body(req, MAX_PHOTO);
       if (photo.length < 4 || photo.readUIntBE(0, 3) !== 0xffd8ff) fail(400, 'That is not a JPEG photo.');
       const day = today(), rules = this.rules();
-      if (day < rules.start || day > rules.end) fail(403, `Check-ins run from ${rules.start} to ${rules.end}.`);
+      if (day > rules.end) fail(403, `The term ended on ${rules.end}.`);
       this.q(`INSERT INTO checkins (user_id, day, at, photo) VALUES (?, ?, ?, ?)
               ON CONFLICT (user_id, day) DO UPDATE SET at = excluded.at, photo = excluded.photo`,
         me.id, day, Date.now(), photo);
