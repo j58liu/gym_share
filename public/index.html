@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gym Pot</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="preload" href="/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#17191c">
+<style>
+  @font-face { font-family: Archivo; src: url(/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+  :root {
+    color-scheme: light dark;
+    --rubber: #17191c; --chalk: #f4f5f2; --steel: #b9bec2;
+    --bg: light-dark(#eceeed, #0f1113); --panel: light-dark(#fff, #1b1e21);
+    --ink: light-dark(#17191c, #f0f2f1); --soft: light-dark(#5a6166, #a2aaaf);
+    --line: light-dark(#d3d8d7, #33383c);
+    --plate: #ffc21a; --on: #17191c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--ink); font: 16px/1.45 Archivo, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  h1, h2, .wide { font-stretch: 122%; font-weight: 800; letter-spacing: -.02em; line-height: 1.02; margin: 0; }
+  h2 { font-size: 20px; margin-bottom: 14px; }
+  a { color: inherit; }
+  button { font: inherit; cursor: pointer; }
+  :focus-visible, .shoot:has(:focus-visible) { outline: 3px solid #5c9dff; outline-offset: 3px; }
+  .wrap { width: 100%; max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+  svg { display: block; }
+
+  /* Top: speckled gym floor */
+  header { background: var(--rubber) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cpath d='M86 246l2 0l-2 1z' fill='%238f969b' opacity='.38'/%3E%3Cpath d='M97 153l1 1l-1 1z' fill='%23e02f3c' opacity='.48'/%3E%3Cpath d='M111 21l2 -3l2 4z' fill='%23e02f3c' opacity='.61'/%3E%3Cpath d='M148 35l2 2l2 1z' fill='%238f969b' opacity='.53'/%3E%3Cpath d='M105 16l2 -3l2 2z' fill='%23ffc21a' opacity='.48'/%3E%3Cpath d='M40 142l1 1l0 2z' fill='%23e02f3c' opacity='.53'/%3E%3Cpath d='M150 167l2 -1l-2 1z' fill='%238f969b' opacity='.36'/%3E%3Cpath d='M162 56l4 2l2 4z' fill='%23ffc21a' opacity='.49'/%3E%3Cpath d='M153 240l4 -1l0 2z' fill='%232b6be4' opacity='.57'/%3E%3Cpath d='M203 66l1 1l0 4z' fill='%23ffc21a' opacity='.58'/%3E%3Cpath d='M118 77l1 -3l2 4z' fill='%232b6be4' opacity='.59'/%3E%3Cpath d='M91 42l4 0l-2 1z' fill='%238f969b' opacity='.53'/%3E%3Cpath d='M206 228l3 -1l0 4z' fill='%238f969b' opacity='.60'/%3E%3Cpath d='M120 21l1 -1l1 1z' fill='%23e02f3c' opacity='.58'/%3E%3Cpath d='M183 83l4 -1l1 3z' fill='%23e02f3c' opacity='.65'/%3E%3Cpath d='M122 94l2 1l-2 4z' fill='%23e02f3c' opacity='.41'/%3E%3Cpath d='M200 77l2 2l-1 4z' fill='%238f969b' opacity='.64'/%3E%3Cpath d='M227 131l1 -2l1 4z' fill='%238f969b' opacity='.43'/%3E%3Cpath d='M230 39l4 3l2 3z' fill='%236b7277' opacity='.48'/%3E%3Cpath d='M95 178l4 -2l-1 1z' fill='%232b6be4' opacity='.39'/%3E%3Cpath d='M63 172l2 -3l1 2z' fill='%23ffc21a' opacity='.44'/%3E%3Cpath d='M5 41l4 1l0 3z' fill='%232b6be4' opacity='.57'/%3E%3Cpath d='M223 135l1 0l2 4z' fill='%238f969b' opacity='.47'/%3E%3Cpath d='M104 30l4 2l1 1z' fill='%232b6be4' opacity='.37'/%3E%3Cpath d='M57 116l2 -3l0 1z' fill='%23e02f3c' opacity='.35'/%3E%3Cpath d='M149 42l1 -1l2 1z' fill='%23e02f3c' opacity='.62'/%3E%3Cpath d='M57 161l4 -2l0 3z' fill='%238f969b' opacity='.46'/%3E%3Cpath d='M125 35l1 3l1 4z' fill='%238f969b' opacity='.50'/%3E%3Cpath d='M83 25l2 -3l0 3z' fill='%238f969b' opacity='.61'/%3E%3Cpath d='M181 45l1 -2l2 3z' fill='%232b6be4' opacity='.57'/%3E%3Cpath d='M143 238l1 3l2 3z' fill='%236b7277' opacity='.62'/%3E%3Cpath d='M27 182l3 1l0 2z' fill='%23ffc21a' opacity='.59'/%3E%3Cpath d='M61 140l3 2l-1 2z' fill='%232b6be4' opacity='.61'/%3E%3Cpath d='M106 193l2 -2l2 4z' fill='%23ffc21a' opacity='.58'/%3E%3Cpath d='M11 11l3 0l0 2z' fill='%236b7277' opacity='.54'/%3E%3Cpath d='M248 92l4 3l0 3z' fill='%23e02f3c' opacity='.42'/%3E%3Cpath d='M30 62l4 -2l0 2z' fill='%238f969b' opacity='.54'/%3E%3Cpath d='M234 160l1 0l0 1z' fill='%236b7277' opacity='.38'/%3E%3Cpath d='M236 103l2 0l-1 4z' fill='%236b7277' opacity='.45'/%3E%3Cpath d='M26 209l4 0l1 1z' fill='%236b7277' opacity='.40'/%3E%3Cpath d='M47 36l1 -2l2 4z' fill='%236b7277' opacity='.39'/%3E%3Cpath d='M160 215l4 2l0 2z' fill='%238f969b' opacity='.52'/%3E%3Cpath d='M37 9l1 3l-2 2z' fill='%238f969b' opacity='.62'/%3E%3Cpath d='M53 215l2 -3l0 2z' fill='%23ffc21a' opacity='.51'/%3E%3Cpath d='M65 199l3 -1l2 4z' fill='%232b6be4' opacity='.36'/%3E%3Cpath d='M236 193l3 0l2 4z' fill='%238f969b' opacity='.39'/%3E%3Cpath d='M140 42l1 3l1 2z' fill='%238f969b' opacity='.35'/%3E%3Cpath d='M202 208l2 -2l-1 4z' fill='%238f969b' opacity='.58'/%3E%3Cpath d='M34 146l1 -1l2 4z' fill='%23e02f3c' opacity='.63'/%3E%3Cpath d='M147 18l2 -2l0 1z' fill='%23e02f3c' opacity='.51'/%3E%3Cpath d='M119 147l1 3l-2 4z' fill='%23ffc21a' opacity='.54'/%3E%3Cpath d='M133 159l2 2l0 4z' fill='%238f969b' opacity='.52'/%3E%3Cpath d='M210 126l2 2l2 3z' fill='%238f969b' opacity='.63'/%3E%3Cpath d='M245 55l4 -2l1 1z' fill='%238f969b' opacity='.49'/%3E%3Cpath d='M84 22l2 0l-2 2z' fill='%236b7277' opacity='.44'/%3E%3Cpath d='M204 35l2 2l0 2z' fill='%23ffc21a' opacity='.63'/%3E%3Cpath d='M39 123l2 2l-2 4z' fill='%238f969b' opacity='.40'/%3E%3Cpath d='M174 217l2 -2l1 4z' fill='%23ffc21a' opacity='.48'/%3E%3Cpath d='M54 95l3 -3l0 1z' fill='%23ffc21a' opacity='.52'/%3E%3Cpath d='M121 116l1 0l0 3z' fill='%238f969b' opacity='.65'/%3E%3Cpath d='M20 32l2 -3l-2 3z' fill='%23ffc21a' opacity='.36'/%3E%3Cpath d='M235 203l2 -1l-1 4z' fill='%236b7277' opacity='.61'/%3E%3Cpath d='M246 70l4 -2l2 4z' fill='%236b7277' opacity='.45'/%3E%3Cpath d='M26 75l1 3l-1 4z' fill='%23e02f3c' opacity='.43'/%3E%3Cpath d='M244 8l1 3l0 1z' fill='%238f969b' opacity='.62'/%3E%3Cpath d='M60 21l3 3l-2 4z' fill='%23e02f3c' opacity='.45'/%3E%3Cpath d='M145 110l3 1l-1 1z' fill='%238f969b' opacity='.57'/%3E%3Cpath d='M65 244l1 -2l0 1z' fill='%232b6be4' opacity='.41'/%3E%3Cpath d='M242 83l3 1l-1 3z' fill='%238f969b' opacity='.51'/%3E%3Cpath d='M176 49l3 -1l-2 3z' fill='%23e02f3c' opacity='.35'/%3E%3Cpath d='M8 191l2 1l1 2z' fill='%238f969b' opacity='.38'/%3E%3Cpath d='M172 213l4 2l1 4z' fill='%238f969b' opacity='.44'/%3E%3Cpath d='M180 59l2 -1l-1 2z' fill='%238f969b' opacity='.46'/%3E%3Cpath d='M17 218l2 -3l-2 3z' fill='%238f969b' opacity='.40'/%3E%3Cpath d='M18 25l4 3l2 3z' fill='%238f969b' opacity='.42'/%3E%3C/svg%3E") 0 0 / 260px; color: var(--chalk); padding: calc(env(safe-area-inset-top) + 8px) 0 28px; }
+  .bar { display: flex; align-items: center; gap: 4px; min-height: 52px; }
+  .bar .name { font-size: 17px; margin-right: auto; }
+  .bar button, .bar .back { background: none; border: 0; color: var(--chalk); padding: 12px 10px; text-decoration: none; font-weight: 600; border-radius: 8px; }
+  .bar button:last-child { margin-right: -10px; }
+  .bar button:hover, .bar .back:hover { background: #ffffff1c; }
+  .bar .back { margin-left: -10px; margin-right: auto; }
+  .top { display: grid; gap: 22px; padding-top: 18px; }
+  .top > * { min-width: 0; }
+  .who { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 17px; margin-bottom: 14px; overflow-wrap: anywhere; }
+  h1 { font-size: clamp(40px, 12vw, 68px); }
+  .lede { margin: 10px 0 0; color: #ced3d5; font-size: 17px; max-width: 34ch; }
+  .barbell { width: 100%; max-width: 460px; margin: 0 auto; overflow: visible; }
+  .shoot { display: block; margin-top: 20px; padding: 17px; border-radius: 10px; background: var(--plate); color: var(--on); font-weight: 750; font-size: 17px; text-align: center; border: 0; width: 100%; cursor: pointer; }
+  .shoot:hover { filter: brightness(1.08); }
+  .shoot:active { transform: translateY(1px); }
+  .shoot.quiet { background: none; color: var(--chalk); box-shadow: inset 0 0 0 2px #ffffff70; }
+  .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .load { animation: slide .55s cubic-bezier(.2, .8, .3, 1) both; }
+  .load.right { --from: 60px; }
+  @keyframes slide { from { transform: translateX(var(--from, -60px)); opacity: 0; } }
+
+  main { padding: 28px 0 calc(env(safe-area-inset-bottom) + 104px); }
+  .cols { display: grid; gap: 36px; }
+  .cols > * { min-width: 0; }
+  .numbers { display: flex; margin: 0 0 32px; }
+  .numbers div { flex: 1; padding-left: 16px; border-left: 1px solid var(--line); }
+  .numbers div:first-child { padding-left: 0; border: 0; }
+  .numbers dt { color: var(--soft); font-size: 14px; }
+  .numbers dd { margin: 0; font-size: 32px; line-height: 1.15; }
+
+  /* Term calendar */
+  .term { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .term th { font-size: 13px; font-weight: 500; color: var(--soft); padding: 0 0 6px; }
+  .term th:first-child { text-align: left; }
+  .term tbody th { padding: 0; white-space: nowrap; }
+  .term tr > :first-child { width: 54px; }
+  .term tr > :last-child { width: 50px; text-align: right; padding-right: 8px; }
+  .term td { height: 36px; padding: 0; text-align: center; }
+  .term td i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--line); vertical-align: middle; }
+  .term td .went { width: 24px; height: 24px; background: radial-gradient(circle, var(--bg) 0 3px, var(--steel) 3.5px 6px, var(--plate) 6.5px); }
+  .term .today i:not(.went) { width: 22px; height: 22px; background: none; border: 2px solid var(--ink); }
+  .term .now > * { background: var(--panel); }
+  .term .now > :first-child { border-radius: 8px 0 0 8px; padding-left: 8px; margin-left: -8px; color: var(--ink); font-weight: 700; }
+  .term .now > :last-child { border-radius: 0 8px 8px 0; }
+  .term .owes { font-weight: 750; }
+  .soft { color: var(--soft); margin: 12px 0 0; font-size: 15px; }
+
+  /* Pot split and ranking */
+  .split { display: flex; gap: 3px; height: 26px; }
+  .split i { background: var(--plate); border-radius: 4px; min-width: 6px; }
+  .rank { list-style: none; margin: 0; padding: 0; }
+  .rank a { display: grid; grid-template-columns: 22px 44px 1fr auto; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); text-decoration: none; }
+  .rank a:hover b { text-decoration: underline; }
+  .rank span, .rank b { min-width: 0; overflow-wrap: anywhere; }
+  .rank small { display: block; color: var(--soft); font-size: 14px; }
+  .rank .total { text-align: right; }
+  .rank .total .wide { font-size: 24px; }
+
+  .feed { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 12px; }
+  figure { margin: 0; min-width: 0; }
+  figure img { width: 100%; aspect-ratio: 4/5; object-fit: cover; border-radius: 8px; display: block; background: var(--line); }
+  figcaption { font-size: 14px; margin-top: 8px; color: var(--soft); overflow-wrap: anywhere; }
+  figcaption a { color: var(--ink); display: flex; align-items: center; gap: 7px; font-weight: 700; text-decoration: none; min-height: 28px; }
+
+  nav { position: fixed; inset: auto 0 0; display: flex; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 2; }
+  nav a { flex: 1; text-align: center; padding: 17px 8px 15px; text-decoration: none; font-weight: 600; color: var(--soft); border-top: 3px solid transparent; }
+  nav a[aria-current] { color: var(--ink); border-color: var(--ink); font-weight: 750; }
+
+  form { max-width: 420px; margin: 0 auto; }
+  form label { display: block; margin-bottom: 16px; font-weight: 600; font-size: 15px; }
+  form input { display: block; width: 100%; margin-top: 6px; padding: 14px; font: 16px Archivo, system-ui, sans-serif; border: 1px solid var(--soft); border-radius: 8px; background: var(--panel); color: var(--ink); }
+  .link { background: none; border: 0; color: var(--ink); text-decoration: underline; padding: 14px 0; width: 100%; }
+  #msg { background: #b3202c; color: #fff; margin: 0; padding: 12px 20px; text-align: center; font-weight: 600; }
+  #msg:empty { display: none; }
+
+  @media (min-width: 800px) {
+    .top.two { grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
+    .cols { grid-template-columns: 1fr 1fr; gap: 56px; }
+    header { padding-bottom: 48px; }
+    main { padding-top: 40px; padding-bottom: 60px; }
+    nav { position: absolute; inset: 8px auto auto 50%; translate: -50%; background: none; border: 0; gap: 8px; }
+    nav a { flex: none; min-width: 96px; padding: 13px 8px 11px; color: #ced3d5; border-top: 0; border-bottom: 3px solid transparent; }
+    nav a:hover { color: #fff; }
+    nav a[aria-current] { color: #fff; border-color: #fff; }
+  }
+  @media (prefers-reduced-motion: reduce) { .load { animation: none; } }
+</style>
+</head>
+<body>
+<header><div class="wrap" id="head"></div></header>
+<p id="msg" role="alert"></p>
+<main><div class="wrap" id="app"></div></main>
+<nav id="nav" aria-label="Main" hidden></nav>
+<script>
+const $ = id => document.getElementById(id);
+// Text always goes in as text nodes, so names cannot inject HTML.
+function h(tag, props, ...kids) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...kids.flat().filter(k => k != null));
+  return el;
+}
+const attr = (el, attrs) => { for (const k in attrs) el.setAttribute(k, attrs[k]); return el; };
+const say = text => { $('msg').textContent = text; };
+const code = new URLSearchParams(location.search).get('code') || '';
+let joining = !!code;
+let s = null;          // latest state from the server
+let busy = false;      // camera open or photo uploading: do not redraw underneath it
+let justLoaded = false; // animate the newest plate once
+
+async function api(path, options) {
+  let res;
+  try { res = await fetch('/api/' + path, options); }
+  catch { throw new Error('No connection. Try again.'); }
+  const data = await res.json().catch(() => ({ error: 'Something broke. Try again.' }));
+  if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status });
+  return data;
+}
+
+// ---- Plates: everyone keeps one colour everywhere. [plate, text on it] ----
+const COLOURS = [['#ffc21a', '#17191c'], ['#e02f3c', '#fff'], ['#2b6be4', '#fff'], ['#12834a', '#fff'],
+  ['#ff7a2f', '#17191c'], ['#5fd0c5', '#17191c'], ['#ff9fb2', '#17191c'], ['#dfe3e1', '#17191c']];
+const colour = m => COLOURS[(m.id - 1) % COLOURS.length];
+const paint = (el, m) => { const [a, b] = colour(m); el.style.setProperty('--plate', a); el.style.setProperty('--on', b); return el; };
+
+function svg(viewBox, inner, attrs) {
+  const el = attr(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), { viewBox, 'aria-hidden': 'true', ...attrs });
+  el.innerHTML = inner; // only ever numbers and fixed colours
+  return el;
+}
+const plate = (m, size) => svg('0 0 48 48', `
+  <circle cx="24" cy="24" r="23.5" fill="${colour(m)[0]}"/>
+  <circle cx="24" cy="24" r="17" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="2"/>
+  <circle cx="24" cy="24" r="8.5" fill="#b9bec2"/><circle cx="24" cy="24" r="3.6" fill="#17191c"/>`, { width: size, height: size, style: 'flex:none' });
+
+// One pair of plates per gym day. Days past the goal go on as smaller plates.
+function barbell(fill, count, goal, animate) {
+  let out = `<rect x="4" y="59" width="352" height="8" rx="3" fill="#8f969b"/><rect x="118" y="60" width="124" height="6" fill="#d4d8da"/>`;
+  for (let x = 122; x < 240; x += 4) out += `<path d="M${x} 60v6" stroke="#8f969b"/>`;
+  for (const side of [-1, 1]) {
+    const box = (from, w, tall, style, cls = '') =>
+      `<rect class="${cls}" x="${side > 0 ? 180 + from : 180 - from - w}" y="${63 - tall / 2}" width="${w}" height="${tall}" rx="${Math.min(5, w / 3)}" ${style}/>`;
+    out += box(62, 9, 28, 'fill="#b9bec2"');
+    let at = 74;
+    for (let i = 0; i < Math.max(goal, count); i++) {
+      const extra = i >= goal, w = extra ? 9 : 20, tall = extra ? 62 : 122, on = i < count;
+      out += on ? box(at, w, tall, `fill="${fill}" stroke="#000" stroke-opacity=".25"`, animate && i === count - 1 ? 'load ' + (side > 0 ? 'right' : '') : '')
+        : box(at + 1, w - 2, tall - 2, 'fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.5" stroke-dasharray="5 5"');
+      at += w + 2;
+    }
+  }
+  return svg('0 0 360 126', out, { class: 'barbell' });
+}
+
+// ---- Words ----
+const DAY = 864e5;
+const date = (day, options) => new Date(day + 'T00:00Z').toLocaleDateString(undefined, { timeZone: 'UTC', ...options });
+const addDays = (day, n) => new Date(Date.parse(day) + n * DAY).toISOString().slice(0, 10);
+const rankOf = m => 1 + s.members.filter(o => o.visits.length > m.visits.length).length; // ties share a rank
+const byId = id => s.members.find(m => m.id === id);
+
+function status(m) {
+  const { rules, today } = s, mine = m.id === s.me;
+  if (today < rules.start) return { title: 'Starts ' + date(rules.start, { month: 'short', day: 'numeric' }), text: `${rules.goal} gym days a week, or $${rules.penalty} for each one missed.` };
+  if (today > rules.end) return { title: 'Term over', text: m.owed ? `${mine ? 'You owe' : 'Owes'} the pot $${m.owed}.` : 'Nothing owed.' };
+  const w = m.weeks.findIndex(x => x.when === 'now'), { count, free } = m.weeks[w];
+  const need = rules.goal - count;
+  const sunday = addDays(rules.start, w * 7 + 6);
+  const left = (Date.parse(sunday) - Date.parse(today)) / DAY + (m.visits[0]?.day === today ? 0 : 1);
+  if (free) return { title: 'Free week', text: w + 1 < m.weeks.length ? 'Joined mid-week, so the bet starts on Monday.' : 'Joined mid-week, so this one does not count.' };
+  if (need <= 0) return { title: 'Week done', text: `${count} gym days. Nothing to pay this week.` };
+  if (need > left) return { title: `Short by ${need - left}`, text: `This week will cost at least $${(need - left) * rules.penalty}.` };
+  if (need === left) return { title: `${need} to go`, text: need === 1 ? `Today is the last chance, or pay $${rules.penalty}.`.replace('Today', sunday === today ? 'Today' : 'Sunday') : 'No rest days left this week.' };
+  return { title: `${need} to go`, text: `${need} more by Sunday, or pay $${need * rules.penalty}.` };
+}
+
+// ---- Screens ----
+function bar(back) {
+  const invite = location.origin + '/?code=' + s.invite;
+  return h('div', { className: 'bar' },
+    back ? h('a', { className: 'back', href: '#group' }, '← Group') : h('span', { className: 'name wide' }, 'Gym Pot'),
+    h('button', { onclick: () => navigator.share ? navigator.share({ title: 'Gym Pot', url: invite }).catch(() => {}) : prompt('Send this link to your friends:', invite) }, 'Invite'),
+    h('button', { onclick: async () => { try { await api('logout', { method: 'POST' }); s = null; location.hash = ''; showLogin(); } catch (e) { say(e.message); } } }, 'Log out'));
+}
+
+function camera(m) {
+  const done = m.visits[0]?.day === s.today;
+  const label = h('span', {}, done ? 'Retake today\'s photo' : 'Take today\'s gym photo');
+  const input = attr(h('input', { type: 'file', accept: 'image/*', className: 'hidden' }), { capture: 'environment' });
+  input.onclick = () => { busy = true; };
+  input.oncancel = () => { busy = false; };
+  input.onchange = async () => {
+    if (!input.files[0]) { busy = false; return; }
+    say('');
+    label.textContent = 'Uploading…';
+    input.disabled = true;
+    let error = '';
+    try {
+      s = await api('checkin', { method: 'POST', body: await toJpeg(input.files[0]) });
+      justLoaded = !done;
+    } catch (e) { error = e.message; }
+    busy = false;
+    render();
+    say(error);
+  };
+  return h('label', { className: 'shoot' + (done ? ' quiet' : '') }, label, input);
+}
+
+// Same dashboard for everyone; only your own has the camera button.
+function dashboard(m) {
+  const { rules, today } = s, mine = m.id === s.me;
+  const now = m.weeks.find(w => w.when === 'now'), { title, text } = status(m);
+  $('head').replaceChildren(bar(!mine), h('div', { className: 'top two' },
+    h('div', {},
+      h('div', { className: 'who' }, plate(m, 36), m.name),
+      h('h1', {}, title), h('p', { className: 'lede' }, text)),
+    h('div', {},
+      barbell(colour(m)[0], now ? now.count : 0, rules.goal, mine && justLoaded),
+      mine && now ? camera(m) : null)));
+  if (mine) justLoaded = false;
+
+  const number = (label, value) => h('div', {}, h('dt', {}, label), h('dd', { className: 'wide' }, value));
+  const visited = new Set(m.visits.map(v => v.day));
+  const names = [...Array(7)].map((_, i) => addDays(rules.start, i));
+  const term = h('table', { className: 'term' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Week'), names.map(d => attr(h('th', { scope: 'col' }, date(d, { weekday: 'narrow' })), { 'aria-label': date(d, { weekday: 'long' }) })), h('th', {}, 'Owes'))),
+    h('tbody', {}, m.weeks.map((w, i) => h('tr', { className: w.when === 'now' ? 'now' : '' },
+      h('th', { scope: 'row' }, date(addDays(rules.start, i * 7), { month: 'short', day: 'numeric' })),
+      names.map((_, d) => {
+        const day = addDays(rules.start, i * 7 + d), went = visited.has(day);
+        return h('td', { className: day === today ? 'today' : '' }, h('i', { className: went ? 'went' : '' }),
+          went ? h('span', { className: 'hidden' }, 'Went') : null);
+      }),
+      h('td', { className: w.owes ? 'owes' : '' }, w.when !== 'past' ? '' : w.free ? 'Free' : '$' + w.owes)))));
+
+  $('app').replaceChildren(
+    paint(h('div', { className: 'cols' },
+      h('section', {},
+        h('dl', { className: 'numbers' }, number('Gym days', String(m.visits.length)),
+          number('Rank', `${rankOf(m)}/${s.members.length}`), number('Owes', '$' + m.owed)),
+        h('h2', {}, 'The term'), term),
+      h('section', {}, h('h2', {}, 'Photos'), photos(m.visits.map(v => ({ ...v, m })), false))), m));
+  paint($('head'), m);
+}
+
+function group() {
+  const { pot, members } = s, paying = members.filter(m => m.owed).sort((a, b) => b.owed - a.owed);
+  $('head').replaceChildren(bar(), h('div', { className: 'top' },
+    h('div', {}, h('h1', { style: 'font-size:clamp(76px,22vw,132px)' }, '$' + pot),
+      h('p', { className: 'lede' }, pot ? 'in the pot so far' : 'in the pot. Nobody has missed a session yet.')),
+    paying.length ? attr(h('div', { className: 'split' }, paying.map(m => {
+      const el = paint(h('i', { title: `${m.name}: $${m.owed}` }), m);
+      el.style.flex = m.owed;
+      return el;
+    })), { role: 'img', 'aria-label': paying.map(m => `${m.name} $${m.owed}`).join(', ') }) : null));
+
+  const list = h('ol', { className: 'rank' }, members.map(m => h('li', {}, h('a', { href: m.id === s.me ? '#' : '#u' + m.id },
+    h('span', { className: 'wide' }, String(rankOf(m))), plate(m, 44),
+    h('span', {}, h('b', {}, m.name + (m.id === s.me ? ' (you)' : '')), h('small', {}, status(m).title)),
+    h('span', { className: 'total' }, h('span', { className: 'wide' }, String(m.visits.length)),
+      h('small', {}, `owes $${m.owed}`))))));
+  const all = members.flatMap(m => m.visits.map(v => ({ ...v, m }))).sort((a, b) => b.at - a.at).slice(0, 60);
+  $('app').replaceChildren(h('div', { className: 'cols' },
+    h('section', {}, h('h2', {}, 'Most gym days'), list),
+    h('section', {}, h('h2', {}, 'Latest photos'), photos(all, true))));
+}
+
+function photos(list, named) {
+  if (!list.length) return h('p', { className: 'soft' }, 'No photos yet.');
+  return h('div', { className: 'feed' }, list.map(({ id, at, m }) => {
+    const when = new Date(at).toLocaleString(undefined, { timeZone: s.timezone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return h('figure', {},
+      // ?at changes when a photo is retaken, so the cached one is not shown.
+      h('img', { loading: 'lazy', src: `/photo/${id}?at=${at}`, alt: `${m.name}'s gym photo, ${when}` }),
+      h('figcaption', {}, named ? h('a', { href: m.id === s.me ? '#' : '#u' + m.id }, plate(m, 18), m.name) : null, when));
+  }));
+}
+
+function render() {
+  if (!s) return;
+  const other = byId(Number(/^#u(\d+)$/.exec(location.hash)?.[1]));
+  const inGroup = location.hash === '#group' || !!other;
+  $('nav').hidden = false;
+  $('nav').replaceChildren(...[['#', 'You', !inGroup], ['#group', 'Group', inGroup]].map(([href, text, on]) =>
+    on ? attr(h('a', { href }, text), { 'aria-current': 'page' }) : h('a', { href }, text)));
+  if (location.hash === '#group') group(); else dashboard(other || byId(s.me));
+}
+
+function showLogin() {
+  $('nav').hidden = true;
+  $('head').replaceChildren(h('div', { className: 'top two' },
+    h('div', {}, h('h1', {}, 'Gym Pot'), h('p', { className: 'lede' }, 'Three gym days a week. Every one you miss puts $5 in the pot.')),
+    barbell('#ffc21a', 3, 3, false)));
+  const field = (label, props) => h('label', {}, label, h('input', { required: true, ...props }));
+  const form = h('form', {},
+    h('h2', {}, joining ? 'Join the bet' : 'Log in'),
+    field('Name', { name: 'name', maxLength: 20, autocomplete: 'username' }),
+    field(joining ? 'Password (at least 8 characters)' : 'Password',
+      { name: 'password', type: 'password', autocomplete: joining ? 'new-password' : 'current-password', minLength: joining ? 8 : 0 }),
+    joining ? field('Invite code', { name: 'code', value: code, autocomplete: 'off' }) : null,
+    h('button', { className: 'shoot' }, joining ? 'Join' : 'Log in'),
+    h('button', { type: 'button', className: 'link', onclick: () => { joining = !joining; say(''); showLogin(); } },
+      joining ? 'I already joined' : 'I have an invite code'));
+  form.onsubmit = async e => {
+    e.preventDefault();
+    say('');
+    try {
+      s = await api(joining ? 'join' : 'login', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+      history.replaceState(null, '', '/');
+      render();
+      scrollTo(0, 0);
+    } catch (err) { say(err.message); }
+  };
+  $('app').replaceChildren(form);
+}
+
+// Shrinks the photo and re-encodes it, which also drops the GPS location phones embed.
+async function toJpeg(file) {
+  const img = new Image(), url = URL.createObjectURL(file);
+  try {
+    img.src = url;
+    await img.decode().catch(() => { throw new Error('Could not read that photo.'); });
+    const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = h('canvas', { width: img.naturalWidth * scale, height: img.naturalHeight * scale });
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.8));
+    if (!blob) throw new Error('Could not read that photo.');
+    return blob;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function refresh() {
+  if (busy) return;
+  try { const fresh = await api('state'); if (!busy) { s = fresh; say(''); render(); } }
+  catch (e) { if (e.status === 401) { s = null; showLogin(); } else say(e.message); }
+}
+addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && s) refresh(); });
+refresh();
+</script>
+</body>
+</html>

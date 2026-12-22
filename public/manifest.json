@@ -1,0 +1,9 @@
+{
+  "name": "Gym Pot",
+  "short_name": "Gym Pot",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#17191c",
+  "theme_color": "#17191c",
+  "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}
