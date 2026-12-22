@@ -222,6 +222,19 @@ export class Gym {
       this.q("UPDATE settings SET value = ? WHERE key = 'rules'", JSON.stringify({ start, end, penalty }));
       return this.state(me);
     },
+    // For a friend who forgot theirs: the organizer gets a new password to pass on.
+    'POST /api/reset': async (req, headers, me) => {
+      const boss = this.organizer();
+      if (me.id !== boss.id) fail(403, `Only ${boss.name} can reset a password.`);
+      const { id } = await json(req);
+      const [user] = this.q('SELECT id, name FROM users WHERE id = ?', Number(id) || 0);
+      if (!user || user.id === me.id) fail(400, 'Pick another member.');
+      const password = random(5), salt = random(16);
+      this.q('UPDATE users SET salt = ?, hash = ? WHERE id = ?', salt, hashPassword(password, salt), user.id);
+      this.q('DELETE FROM sessions WHERE user_id = ?', user.id);
+      this.q('DELETE FROM failures WHERE name = ?', user.name.toLowerCase());
+      return { password };
+    },
   };
 
   async fetch(req) {

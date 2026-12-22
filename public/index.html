@@ -261,9 +261,22 @@ function dashboard(m) {
       h('section', {},
         h('dl', { className: 'numbers' }, number('Gym days', String(m.visits.length)),
           number('Rank', `${m.rank}/${s.members.length}`), number('In the pot', '$' + m.owed)),
-        h('h2', {}, 'The term'), term),
+        h('h2', {}, 'The term'), term, !mine && s.me === s.organizer ? resetPassword(m) : null),
       h('section', {}, h('h2', {}, 'Photos'), photos(m.visits.map(v => ({ ...v, m })), false))), m));
   paint($('head'), m);
+}
+
+// Organizer only, on a friend's dashboard.
+function resetPassword(m) {
+  const box = h('div', { className: 'bet' }, h('button', { className: 'link', style: 'width:auto', onclick: async () => {
+    if (!confirm(`Give ${m.name} a new password? Their old one stops working.`)) return;
+    say('');
+    try {
+      const { password } = await api('reset', { method: 'POST', body: JSON.stringify({ id: m.id }) });
+      box.replaceChildren(h('p', {}, `New password for ${m.name}: `, h('b', {}, password)), h('p', { className: 'soft' }, 'Send it to them now. It is not shown again.'));
+    } catch (e) { say(e.message); }
+  } }, `${m.name} forgot their password`));
+  return box;
 }
 
 function group() {
